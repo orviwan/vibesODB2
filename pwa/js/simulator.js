@@ -94,6 +94,51 @@ export const SIM_PROFILES = {
       '0x17': { name: 'Instrument Cluster', partNumber: '5G1920791A', swVersion: '1430', coding: '17A40908220000', dtcs: [] },
       '0x19': { name: 'CAN Gateway', partNumber: '3Q0907530C', swVersion: '4325', dtcs: [] }
     }
+  },
+
+  golf_mqb_odx: {
+    id: 'golf_mqb_odx',
+    name: 'VW Golf Mk7.5 (2019 1.6 TDI MQB Facelift / ODX)',
+    vin: 'WVWZZZAUZKP000001',
+    platform: 'MQB',
+    protocol: 'UDS',
+    engineType: 'diesel_tdi',
+    engineDisplacement: 1.6,
+    odometerKm: 94210,
+    freezeFrameDtc: 'P0671',
+    modules: {
+      '0x01': {
+        name: 'Engine Control Module',
+        partNumber: '04L906056HE',
+        swVersion: '5422',
+        odxName: 'EV_ECM16TDI01104L906056HE',
+        dtcs: [
+          { uds24: 15916, status: 0xAF, desc: 'Cylinder 1 Glow Plug Circuit' }
+        ]
+      },
+      '0x02': {
+        name: 'Transmission (DQ200 DSG)',
+        partNumber: '0CW300048R',
+        swVersion: '0621',
+        odxName: 'EV_TCMDQ200021',
+        dtcs: [
+          { uds24: 10776, status: 0x28, desc: 'Clutch 1 Tolerance Limit Reached' }
+        ]
+      },
+      '0x03': { name: 'ABS / ESC Brakes', partNumber: '5Q0614517CG', swVersion: '0513', dtcs: [] },
+      '0x08': { name: 'Climatronic HVAC', partNumber: '5G0907044CP', swVersion: '1802', dtcs: [] },
+      '0x09': {
+        name: 'Central Electrics (BCM — Adaptation-Only)',
+        partNumber: '5Q0937084DH',
+        swVersion: '0253',
+        odxName: 'EV_BCMMQB',
+        coding: '000000000000000000000000000000000000000000000000000000000000',
+        dtcs: []
+      },
+      '0x15': { name: 'Airbags (SRS)', partNumber: '5Q0959655BH', swVersion: '0042', dtcs: [] },
+      '0x17': { name: 'Instrument Cluster', partNumber: '5G1920791B', swVersion: '2140', coding: '17A40908220000', dtcs: [] },
+      '0x19': { name: 'CAN Gateway', partNumber: '3Q0907530L', swVersion: '5323', dtcs: [] }
+    }
   }
 };
 
@@ -109,6 +154,7 @@ export class SimulatedBleTransport {
     };
 
     // State
+    this.ignitionOn = true;
     this.engineRunning = true;
     this.manualRpm = 0;
     this.txHeader = '7DF';
@@ -118,6 +164,7 @@ export class SimulatedBleTransport {
     this.dpfSootMass = 14.82;
     this.dpfOilAsh = 42.10;
     this.dpfDistanceKm = 342;
+    this.odometerKm = this.profile.odometerKm || 128450;
     this.startTime = Date.now();
     this.onDisconnectCallback = null;
 
@@ -147,13 +194,44 @@ export class SimulatedBleTransport {
     if (SIM_PROFILES[profileId]) {
       this.profileId = profileId;
       this.profile = JSON.parse(JSON.stringify(SIM_PROFILES[profileId]));
+      this.odometerKm = this.profile.odometerKm || 128450;
       this.device.name = `Virtual VAG Simulator (${this.profile.platform})`;
     }
   }
 
+  setIgnitionOn(on) {
+    this.ignitionOn = Boolean(on);
+    if (!this.ignitionOn) {
+      this.engineRunning = false;
+      this.batteryVoltage = 12.4;
+    } else {
+      this.batteryVoltage = this.engineRunning ? 14.2 : 12.6;
+    }
+  }
+
   setEngineRunning(running) {
-    this.engineRunning = running;
-    this.batteryVoltage = running ? 14.2 : 12.6;
+    this.engineRunning = Boolean(running);
+    if (this.engineRunning) this.ignitionOn = true;
+    this.batteryVoltage = this.engineRunning ? 14.2 : 12.6;
+  }
+
+  injectDtc(moduleHex, dtcInput) {
+    const key = String(moduleHex || '0x01').toLowerCase();
+    const mod = this.profile.modules[key];
+    if (!mod) return false;
+    if (!Array.isArray(mod.dtcs)) mod.dtcs = [];
+    const dtcObj = typeof dtcInput === 'string' ? { code: dtcInput.trim().toUpperCase() } : (dtcInput || {});
+    if (!dtcObj.code && dtcObj.uds24 == null) return false;
+    const alreadyExists = mod.dtcs.some(
+      d => (dtcObj.code && String(d.code || '').toUpperCase() === dtcObj.code) ||
+           (dtcObj.uds24 != null && d.uds24 === dtcObj.uds24)
+    );
+    if (alreadyExists) return false;
+    mod.dtcs.push({ status: 0xAF, ftb: 0x00, ...dtcObj });
+    if (key === '0x01' && dtcObj.code && /^[PCBU]/.test(dtcObj.code)) {
+      this.profile.freezeFrameDtc = dtcObj.code.slice(0, 5);
+    }
+    return true;
   }
 
   async connect() {
@@ -282,6 +360,11 @@ export class SimulatedBleTransport {
     if (upper === 'ATRV') return `${this.batteryVoltage.toFixed(1)}V`;
     if (upper.startsWith('AT')) return 'OK';
 
+    // When ignition (Terminal 15) is OFF, ECUs are powered down and do not answer CAN traffic.
+    if (!this.ignitionOn) {
+      return 'NO DATA';
+    }
+
     // Physics step
     const elapsed = (Date.now() - this.startTime) / 1000;
     const cycle = elapsed % 40;
@@ -311,7 +394,74 @@ export class SimulatedBleTransport {
 
     // 2. Mode 01 PIDs
     if (upper === '0100') return '4100BE3FA813';
-    if (upper === '0120') return '412080000001';
+    if (upper === '0120') return '41208005B001';
+    if (upper === '0140') return '41407CC40001';
+    if (upper === '0160') return '416000000110';
+    if (upper === '0180') return '418000000001';
+    if (upper === '01A0') return '41A004000000';
+    if (upper === '0101') {
+      const ecmDtcs = this.profile.modules['0x01']?.dtcs || [];
+      const milBit = ecmDtcs.length > 0 ? 0x80 : 0x00;
+      const a = (milBit | Math.min(127, ecmDtcs.length)).toString(16).padStart(2, '0').toUpperCase();
+      // Compression ignition (diesel) = 0x0F (Misfire/Fuel/Comp supported & ready, bit3=1 diesel)
+      // C = 0xEB (NMHC, NOx/SCR, Boost, Exhaust Gas, PM Filter, EGR supported), D = 0x00 (all ready)
+      return `4101${a}0FEB00`;
+    }
+    if (upper === '0104') {
+      const load = this.engineRunning ? Math.min(92, Math.round(24 + throttle * 1.1)) : 0;
+      return `4104${Math.round((load * 255) / 100).toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    if (upper === '0106') {
+      return '410682'; // +1.6% STFT
+    }
+    if (upper === '0107') {
+      return '41077E'; // -1.6% LTFT
+    }
+    if (upper === '010E') {
+      return '410E96'; // +11.0 deg timing advance
+    }
+    if (upper === '0110') {
+      const maf = this.engineRunning ? Math.round((8.5 + throttle * 0.7) * 100) : 0;
+      return `4110${((maf >> 8) & 0xff).toString(16).padStart(2, '0').toUpperCase()}${(maf & 0xff).toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    if (upper === '0121') {
+      const ecmDtcs = this.profile.modules['0x01']?.dtcs || [];
+      const km = ecmDtcs.length > 0 ? 42 : 0;
+      return `4121${((km >> 8) & 0xff).toString(16).padStart(2, '0').toUpperCase()}${(km & 0xff).toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    if (upper === '0130') return '413024'; // 36 warm-ups since clear
+    if (upper === '0131') return '413107D0'; // 2000 km since clear
+    if (upper === '0133') return '413365'; // 101 kPa baro
+    if (upper === '0146') return '41463A'; // 18°C ambient
+    if (upper === '0149') {
+      const th = Math.round((throttle * 255) / 100);
+      return `4149${th.toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    if (upper === '014D') {
+      const ecmDtcs = this.profile.modules['0x01']?.dtcs || [];
+      const mins = ecmDtcs.length > 0 ? 35 : 0;
+      return `414D${((mins >> 8) & 0xff).toString(16).padStart(2, '0').toUpperCase()}${(mins & 0xff).toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    if (upper === '015C') {
+      const ot = this.engineRunning ? 92 : 24;
+      return `415C${(ot + 40).toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    if (upper === '0178') {
+      const egt = this.engineRunning ? Math.round((310 + throttle * 4.5 + 40) * 10) : Math.round((25 + 40) * 10);
+      return `4178${((egt >> 8) & 0xff).toString(16).padStart(2, '0').toUpperCase()}${(egt & 0xff).toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    if (upper === '017C') {
+      const soot = Math.round(this.dpfSootMass * 100);
+      return `417C${((soot >> 8) & 0xff).toString(16).padStart(2, '0').toUpperCase()}${(soot & 0xff).toString(16).padStart(2, '0').toUpperCase()}`;
+    }
+    if (upper === '01A6') {
+      const raw = Math.round(this.odometerKm * 10);
+      const b0 = ((raw >>> 24) & 0xff).toString(16).padStart(2, '0').toUpperCase();
+      const b1 = ((raw >>> 16) & 0xff).toString(16).padStart(2, '0').toUpperCase();
+      const b2 = ((raw >>> 8) & 0xff).toString(16).padStart(2, '0').toUpperCase();
+      const b3 = (raw & 0xff).toString(16).padStart(2, '0').toUpperCase();
+      return `41 A6 ${b0} ${b1} ${b2} ${b3}`;
+    }
     if (upper === '010C') {
       const rawVal = Math.round(rpm * 4);
       const a = (rawVal >> 8) & 0xff;
@@ -362,7 +512,28 @@ export class SimulatedBleTransport {
       return `415E${a.toString(16).padStart(2, '0').toUpperCase()}${b.toString(16).padStart(2, '0').toUpperCase()}`;
     }
 
-    // 3. Mode 09 (VIN query)
+    // 2b. Mode 02 Freeze Frame
+    if (upper.startsWith('02') && upper.length >= 6) {
+      const ffDtc = this.profile.freezeFrameDtc;
+      if (!ffDtc) return 'NO DATA';
+      const pid = upper.substring(2, 4);
+      if (pid === '02') {
+        const b = encodeSaeDtcBytes(ffDtc, 0x00);
+        return `42 02 00 ${b[0].toString(16).padStart(2, '0').toUpperCase()} ${b[1].toString(16).padStart(2, '0').toUpperCase()}`;
+      }
+      if (pid === '04') return '42 04 00 8A'; // 54.1% load
+      if (pid === '05') return '42 05 00 7E'; // 86°C coolant
+      if (pid === '06') return '42 06 00 84'; // +3.1% STFT
+      if (pid === '07') return '42 07 00 7C'; // -3.1% LTFT
+      if (pid === '0B') return '42 0B 00 8C'; // 140 kPa MAP
+      if (pid === '0C') return '42 0C 00 1C 20'; // 1800 RPM
+      if (pid === '0D') return '42 0D 00 48'; // 72 km/h
+      if (pid === '0F') return '42 0F 00 3E'; // 22°C IAT
+      if (pid === '11') return '42 11 00 60'; // 37.6% throttle
+      return 'NO DATA';
+    }
+
+    // 3. Mode 09 (VIN, CALID, CVN, ECU Name)
     if (upper === '0902') {
       const vin = this.profile.vin;
       const hex = Array.from(new TextEncoder().encode(vin)).map(b => b.toString(16).padStart(2, '0').toUpperCase());
@@ -372,10 +543,29 @@ export class SimulatedBleTransport {
       const f4 = `49 02 04 ${hex.slice(13, 17).join(' ')}`;
       return `${f1}\r\n${f2}\r\n${f3}\r\n${f4}`;
     }
+    if (upper === '0904') {
+      const ecm = this.profile.modules['0x01'];
+      const calStr = `${ecm?.partNumber || '03L906022JD'} ${ecm?.swVersion || '9970'}`;
+      const hex = Array.from(new TextEncoder().encode(calStr)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+      return `49 04 01 ${hex}`;
+    }
+    if (upper === '0906') {
+      return '49 06 01 A4 7B 2E 19';
+    }
+    if (upper === '090A') {
+      const ecuStr = `ECM-${this.profile.platform} ${this.profile.engineDisplacement.toFixed(1)}L`;
+      const hex = Array.from(new TextEncoder().encode(ecuStr)).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+      return `49 0A 01 ${hex}`;
+    }
 
-    // 4. Mode 03 / 04 DTCs
+    // 4. Mode 03 / 04 / 07 / 0A DTCs
     if (upper === '03') return '4300';
-    if (upper === '04') return '44';
+    if (upper === '07') return '4700';
+    if (upper === '0A') return '4A00';
+    if (upper === '04') {
+      this.profile.freezeFrameDtc = null;
+      return '44';
+    }
 
     // 5. OEM VAG Telemetry DIDs
     if (upper === '221154') {
@@ -431,6 +621,13 @@ export class SimulatedBleTransport {
         const hex = Array.from(new TextEncoder().encode(pn)).map(b => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
         return `62 F1 87 ${hex}`;
       }
+      if (did === 'F19E') {
+        if (mod && mod.odxName) {
+          const hex = Array.from(new TextEncoder().encode(mod.odxName)).map(b => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+          return `62 F1 9E ${hex}`;
+        }
+        return '7F 22 31';
+      }
       if (did === '0600') {
         if (mod && mod.coding) {
           const codingHex = mod.coding.toUpperCase().match(/.{1,2}/g)?.join(' ') || mod.coding.toUpperCase();
@@ -465,7 +662,13 @@ export class SimulatedBleTransport {
       if (!mod || !mod.dtcs || mod.dtcs.length === 0) return '59 02 CF';
       let payload = '59 02 CF';
       mod.dtcs.forEach(d => {
-        if (d.code.length === 5 && !isNaN(Number(d.code))) {
+        if (typeof d.uds24 === 'number') {
+          const b0 = ((d.uds24 >> 16) & 0xff).toString(16).padStart(2, '0').toUpperCase();
+          const b1 = ((d.uds24 >> 8) & 0xff).toString(16).padStart(2, '0').toUpperCase();
+          const b2 = (d.uds24 & 0xff).toString(16).padStart(2, '0').toUpperCase();
+          const st = (d.status || 0x2f).toString(16).padStart(2, '0').toUpperCase();
+          payload += ` ${b0} ${b1} ${b2} ${st}`;
+        } else if (d.code && d.code.length === 5 && !isNaN(Number(d.code))) {
           // VAG 5-digit decimal
           const dec = parseInt(d.code, 10);
           const hi = ((dec >> 8) & 0xff).toString(16).padStart(2, '0').toUpperCase();
@@ -473,7 +676,7 @@ export class SimulatedBleTransport {
           const ftb = (d.ftb || 0x00).toString(16).padStart(2, '0').toUpperCase();
           const st = (d.status || 0x2f).toString(16).padStart(2, '0').toUpperCase();
           payload += ` ${hi} ${lo} ${ftb} ${st}`;
-        } else {
+        } else if (d.code) {
           // UDS SAE J2012-DA 2-byte code + 1-byte FTB
           const bytes = encodeSaeDtcBytes(d.code, d.ftb ?? null);
           const c1 = bytes[0].toString(16).padStart(2, '0').toUpperCase();

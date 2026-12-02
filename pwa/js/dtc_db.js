@@ -27,7 +27,16 @@ export const VAG_SYMPTOM_CODES = {
   '012': { label: 'Electrical Fault in Circuit', description: 'General electrical load, current, or impedance fault detected on the circuit.' },
   '013': { label: 'Check DTC Memory of Companion Module', description: 'Knock-on flag: read fault memory in the referenced control module for the primary cause.' },
   '014': { label: 'Defective / Internal Fault', description: 'Control unit or smart sensor failed an internal self-check.' },
+  '015': { label: 'No or Incorrect Adaptation', description: 'Stored adaptation channel value is missing or outside valid range.' },
   '016': { label: 'Signal Outside Tolerance', description: 'Measured parameter drifted outside normal regulation window.' },
+  '017': { label: 'Control Difference', description: 'Closed-loop actuator did not achieve the target control value.' },
+  '018': { label: 'Upper Stop Value', description: 'Mechanism or feedback sensor hit its upper travel limit.' },
+  '019': { label: 'Lower Stop Value', description: 'Mechanism or feedback sensor hit its lower travel limit.' },
+  '020': { label: 'Malfunction in Basic Setting', description: 'Basic setting calibration sequence failed or could not complete.' },
+  '021': { label: 'Front Pressure Build-Up Time Too Long', description: 'Hydraulic/pneumatic pressure took longer than calibrated to reach target.' },
+  '022': { label: 'Front Pressure Reduction Time Too Long', description: 'Hydraulic/pneumatic pressure bled down slower than calibrated.' },
+  '025': { label: 'Undefined Switch Condition', description: 'Multi-position switch reported an impossible combination of contact states.' },
+  '026': { label: 'Output Open', description: 'Driver output stage detected no load connected.' },
   '027': { label: 'Implausible Signal', description: 'Inconsistent value received across sensor or databus.' },
   '028': { label: 'Short to Plus (+)', description: 'Line shorted to positive supply.' },
   '029': { label: 'Short to Ground (-)', description: 'Line shorted to chassis ground.' },
@@ -35,23 +44,53 @@ export const VAG_SYMPTOM_CODES = {
   '031': { label: 'Open or Short to Ground', description: 'Circuit open or shorted to ground.' },
   '032': { label: 'Resistance Too High', description: 'Circuit resistance exceeds maximum limit (loose pin, tarnished contact, or open squib).' },
   '033': { label: 'Resistance Too Low', description: 'Circuit resistance is below minimum limit (shorted winding or pinched harness).' },
+  '034': { label: 'No Elaboration Available', description: 'Controller stored the code without an elaborated electrical qualifier.' },
   '035': { label: 'Open Circuit', description: 'Complete circuit interruption.' },
+  '036': { label: 'Open Circuit', description: 'Circuit continuity lost between controller and component.' },
   '037': { label: 'Defective', description: 'Internal component hardware failure.' },
-  '049': { label: 'No Communications', description: 'Target module or LIN slave did not respond on the bus.' }
+  '038': { label: 'Output Will Not Switch / Short to Plus', description: 'Actuator output stayed high or failed to switch state.' },
+  '039': { label: 'Output Will Not Switch / Short to Ground', description: 'Actuator output stayed grounded or failed to energise.' },
+  '041': { label: 'Blocked or No Voltage', description: 'Motor/actuator is mechanically stalled or lacks operating supply.' },
+  '042': { label: 'Speed Deviation Too Great', description: 'Measured rotational speed diverged beyond permitted variance.' },
+  '043': { label: 'Closed', description: 'Switch or valve remained closed unexpectedly.' },
+  '044': { label: 'Short Circuit', description: 'General short circuit detected across component terminals.' },
+  '045': { label: 'Connector Fault', description: 'Intermittent or open connector housing contact detected.' },
+  '046': { label: 'Leaking', description: 'Pressure or fluid retention check detected a leak.' },
+  '047': { label: 'Incorrectly Connected', description: 'Reversed polarity or swapped connector channels detected.' },
+  '048': { label: 'Supply Voltage', description: 'Dedicated component power rail out of tolerance.' },
+  '049': { label: 'No Communications', description: 'Target module or LIN slave did not respond on the bus.' },
+  '052': { label: 'Supply Voltage Too High', description: 'Supply feed exceeded upper voltage ceiling.' },
+  '053': { label: 'Supply Voltage Too Low', description: 'Supply feed sagged below lower voltage threshold.' },
+  '054': { label: 'Incorrectly Equipped', description: 'Detected vehicle hardware conflicts with module coding.' },
+  '055': { label: 'Adaptation Not Successful', description: 'Component learning routine failed to converge.' },
+  '056': { label: 'In Emergency Mode', description: 'Subsystem entered protective limp/fallback mode.' },
+  '057': { label: 'Electric Circuit Failure', description: 'General electrical driver or harness failure.' },
+  '060': { label: 'Not Locked', description: 'Locking mechanism failed to confirm locked state.' },
+  '061': { label: 'Will Not De-Safe', description: 'Deadlock/safe-lock motor failed to release.' },
+  '062': { label: 'No or Incorrect Adjustment', description: 'Mechanical or software calibration adjustment required.' },
+  '063': { label: 'Temperature Shut-Down', description: 'Thermal protection temporarily disabled the component.' },
+  '064': { label: 'Not Currently Testable', description: 'Diagnostic preconditions were not met during self-check.' },
+  '065': { label: 'Unauthorized', description: 'Security, immobilizer, or component authorization failed.' },
+  '066': { label: 'Not Matched', description: 'Component pairing/matching has not been completed.' },
+  '078': { label: 'Missing Messages', description: 'Periodic databus frames timed out.' },
+  '079': { label: 'Please Check Fault Codes', description: 'Secondary pointer: inspect fault memory in the named controller.' },
+  '080': { label: 'Single-Wire Operation', description: 'Two-wire CAN bus dropped one line and entered single-wire fallback.' }
 };
 
 /**
- * Standard ISO 14229-1 / SAE J2012-DA Failure Type Bytes (3rd byte of a 24-bit UDS SAE DTC)
+ * Standard ISO 14229-1 Annex D / SAE J2012-DA Failure Type Bytes (3rd byte of a 24-bit UDS SAE DTC)
  */
 export const UDS_FTB_CODES = {
   0x00: { label: 'No Subtype Information', description: 'No additional failure subtype byte specified by the controller.' },
   0x01: { label: 'General Electrical Failure', description: 'General electrical fault detected on the monitored circuit.' },
   0x02: { label: 'General Signal Failure', description: 'Signal waveform or value failed validation checks.' },
+  0x03: { label: 'FM / PWM Failures', description: 'Frequency- or pulse-width-modulated signal failed timing checks.' },
   0x04: { label: 'System Internal Failure', description: 'Internal processor, memory, or driver fault inside the unit.' },
-  0x05: { label: 'System Programming Failure', description: 'Missing or incompatible software/dataset configuration.' },
+  0x05: { label: 'System Programming Failure', description: 'Missing, incomplete, or incompatible software/dataset configuration.' },
+  0x06: { label: 'Algorithm-Based Failure', description: 'Model-based plausibility or cross-sensor calculation failed.' },
   0x07: { label: 'Mechanical Failure', description: 'Actuator or linkage failed to move freely or reach target position.' },
   0x08: { label: 'Bus Signal / Message Failure', description: 'Corrupted, implausible, or missing serial/CAN/LIN message.' },
-  0x09: { label: 'Component Failures', description: 'External smart component reported an internal fault.' },
+  0x09: { label: 'Component Failure', description: 'External smart component reported an internal fault.' },
   0x11: { label: 'Circuit Short to Ground', description: 'Signal or control line is shorted to vehicle chassis earth.' },
   0x12: { label: 'Circuit Short to Battery (+)', description: 'Signal or control line is shorted to +12V/5V supply.' },
   0x13: { label: 'Circuit Open', description: 'Electrical disconnection (unplugged connector, broken wire, or blown element).' },
@@ -71,21 +110,138 @@ export const UDS_FTB_CODES = {
   0x22: { label: 'Signal Amplitude > Maximum', description: 'Sensor amplitude exceeded upper limit.' },
   0x23: { label: 'Signal Stuck Low', description: 'Signal stays clamped near ground and fails to transition.' },
   0x24: { label: 'Signal Stuck High', description: 'Signal stays clamped near upper rail and fails to transition.' },
+  0x25: { label: 'Signal Shape / Waveform Failure', description: 'Measured electrical waveform distorted or noisy.' },
+  0x26: { label: 'Signal Rate of Change Below Threshold', description: 'Sensor reading responded too sluggishly to an operating transition.' },
+  0x27: { label: 'Signal Rate of Change Above Threshold', description: 'Sensor reading jumped faster than physically possible.' },
+  0x28: { label: 'Signal Bias Level Out of Range / Zero Adjustment Failure', description: 'Sensor resting/zero baseline drifted outside acceptable offset.' },
   0x29: { label: 'Signal Invalid', description: 'Sensor or bus transmitted an explicit invalid/error value.' },
+  0x2A: { label: 'Signal Stuck in Range', description: 'Signal remained frozen at a static in-range value instead of tracking changes.' },
+  0x2B: { label: 'Signal Cross-Coupled', description: 'Adjacent signal lines are shorted together or crosstalking.' },
   0x2F: { label: 'Signal Erratic', description: 'Noisy or rapidly jumping signal reading.' },
   0x31: { label: 'No Signal', description: 'Zero pulses or waveform transitions received from sensor.' },
+  0x32: { label: 'Signal Low Time < Minimum', description: 'PWM/frequency low pulse width shorter than calibrated minimum.' },
+  0x33: { label: 'Signal Low Time > Maximum', description: 'PWM/frequency low pulse width longer than calibrated maximum.' },
+  0x34: { label: 'Signal High Time < Minimum', description: 'PWM/frequency high pulse width shorter than calibrated minimum.' },
+  0x35: { label: 'Signal High Time > Maximum', description: 'PWM/frequency high pulse width longer than calibrated maximum.' },
+  0x36: { label: 'Signal Frequency Too Low', description: 'Measured pulse frequency fell below expected operating floor.' },
+  0x37: { label: 'Signal Frequency Too High', description: 'Measured pulse frequency exceeded expected operating ceiling.' },
+  0x38: { label: 'Signal Frequency Incorrect', description: 'Signal frequency disagreed with physical operating state.' },
+  0x39: { label: 'Signal Has Too Few Pulses', description: 'Fewer sensor pulses counted per cycle than expected (e.g. missing encoder teeth).' },
+  0x3A: { label: 'Signal Has Too Many Pulses', description: 'More sensor pulses counted per cycle than expected (e.g. electrical noise).' },
+  0x41: { label: 'General Checksum Failure', description: 'Internal memory or dataset checksum failed verification.' },
+  0x42: { label: 'General Memory Failure', description: 'Non-specific RAM/ROM/EEPROM fault inside the control module.' },
+  0x43: { label: 'Special Memory Failure', description: 'Dedicated security or calibration memory fault.' },
+  0x44: { label: 'Data Memory Failure', description: 'RAM or EEPROM data storage verification error.' },
+  0x45: { label: 'Program Memory Failure', description: 'Flash firmware integrity check failed.' },
+  0x46: { label: 'Calibration / Parameter Memory Failure', description: 'Stored calibration or adaptation block corrupted.' },
+  0x47: { label: 'Watchdog / Safety Microcontroller Failure', description: 'Internal safety supervision processor detected a timing or execution fault.' },
+  0x48: { label: 'Supervision Software Failure', description: 'Redundant monitoring software flagged an unexpected execution path.' },
   0x49: { label: 'Internal Electronic Failure', description: 'Hardware fault inside the control module or smart peripheral.' },
+  0x4A: { label: 'Incorrect Component Installed', description: 'Connected module or peripheral does not match expected hardware identity.' },
+  0x4B: { label: 'Over-Temperature', description: 'Control module or internal power stage exceeded safe operating temperature.' },
+  0x51: { label: 'Not Programmed', description: 'Control module lacks required application software or flash dataset.' },
+  0x52: { label: 'Not Activated', description: 'Component or software feature has not been activated.' },
+  0x53: { label: 'Deactivated', description: 'Component or feature was explicitly deactivated by configuration.' },
   0x54: { label: 'Missing Calibration / Basic Setting', description: 'Zero-point or end-stop adaptation has not been completed.' },
+  0x55: { label: 'Not Configured', description: 'Long coding or variant configuration has not been written.' },
+  0x56: { label: 'Invalid / Incompatible Configuration', description: 'Coding or dataset parameters conflict with vehicle equipment.' },
+  0x57: { label: 'Invalid / Incompatible Software Component', description: 'Firmware revision incompatible with companion modules.' },
+  0x61: { label: 'Signal Calculation Failure', description: 'Derived software model failed numerical validation.' },
   0x62: { label: 'Signal Compare Failure', description: 'Redundant dual-track sensors disagree with each other.' },
-  0x64: { label: 'Signal Plausibility Failure', description: 'Reading is electrically valid but physically impossible given other engine/vehicle sensors.' },
+  0x63: { label: 'Circuit / Component Protection Time-Out', description: 'Output was switched off by thermal or stall time-out protection.' },
+  0x64: { label: 'Signal Plausibility Failure', description: 'Reading is electrically valid but physically impossible given other sensors.' },
+  0x65: { label: 'Signal Has Too Few Transitions / Events', description: 'Expected state changes occurred less frequently than calibrated.' },
+  0x66: { label: 'Signal Has Too Many Transitions / Events', description: 'Excessive rapid switching or bounce detected.' },
+  0x67: { label: 'Signal Incorrect After Event', description: 'Expected post-actuation state was not reached after command.' },
+  0x68: { label: 'Event Information', description: 'Informational status event recorded (not necessarily a hardware defect).' },
   0x71: { label: 'Actuator Stuck', description: 'Motor, solenoid, or flap failed to move when driven.' },
   0x72: { label: 'Actuator Stuck Open', description: 'Valve or flap could not close to its seat.' },
   0x73: { label: 'Actuator Stuck Closed', description: 'Valve or flap could not open from its seat.' },
+  0x74: { label: 'Actuator Slipping', description: 'Clutch, linkage, or drive mechanism slipped under load.' },
+  0x75: { label: 'Emergency Position Not Reachable', description: 'Actuator failed to return to its mechanical fail-safe position.' },
+  0x76: { label: 'Wrong Mounting Position', description: 'Sensor or actuator orientation/indexing is mechanically incorrect.' },
+  0x77: { label: 'Commanded Position Not Reachable', description: 'Actuator moved but stalled before reaching the target stop.' },
+  0x78: { label: 'Alignment or Adjustment Incorrect', description: 'Mechanical alignment, aiming, or linkage adjustment is out of spec.' },
+  0x79: { label: 'Mechanical Linkage Failure', description: 'Disconnected, broken, or detached linkage between actuator and valve/flap.' },
+  0x7A: { label: 'Fluid Leak or Seal Failure', description: 'Pressure decay or volume check indicates an external or internal seal leak.' },
+  0x7B: { label: 'Low Fluid Level', description: 'Fluid reservoir or hydraulic circuit level dropped below threshold.' },
   0x81: { label: 'Invalid Serial Data Received', description: 'Companion controller sent an error-flagged value over CAN/LIN.' },
+  0x82: { label: 'Alive / Sequence Counter Incorrect', description: 'CAN/LIN message rolling counter skipped or froze.' },
+  0x83: { label: 'Value of Signal Protection Calculation Incorrect', description: 'CAN message CRC/checksum verification failed.' },
+  0x84: { label: 'Signal Below Allowable Range', description: 'Bus signal value fell below permitted numerical minimum.' },
+  0x85: { label: 'Signal Above Allowable Range', description: 'Bus signal value exceeded permitted numerical maximum.' },
   0x86: { label: 'Signal Invalid on Bus', description: 'Bus signal marked invalid by transmitting ECU.' },
   0x87: { label: 'Missing Message', description: 'Expected periodic CAN or LIN message timed out.' },
-  0x96: { label: 'Component Internal Failure', description: 'Sub-component self-diagnostics reported an internal hardware defect.' }
+  0x88: { label: 'Bus Off', description: 'CAN transceiver isolated itself after excessive bus error frames.' },
+  0x8F: { label: 'Erratic Bus Signal', description: 'Intermittent or corrupted bus frames received.' },
+  0x91: { label: 'Parametric Component Failure', description: 'Component performance parameter drifted outside design tolerance.' },
+  0x92: { label: 'Performance or Incorrect Operation', description: 'Component responded incorrectly or with degraded output.' },
+  0x93: { label: 'No Operation', description: 'Component produced zero mechanical or electrical response.' },
+  0x94: { label: 'Unexpected Operation', description: 'Component activated or moved without a command.' },
+  0x95: { label: 'Incorrect Assembly', description: 'Component appears misassembled or mismatched.' },
+  0x96: { label: 'Component Internal Failure', description: 'Sub-component self-diagnostics reported an internal hardware defect.' },
+  0x97: { label: 'Component or System Operation Obstructed / Blocked', description: 'Physical blockage, soot, ice, or debris obstructing flow or travel.' },
+  0x98: { label: 'Component or System Over-Temperature', description: 'External component exceeded safe thermal operating limit.' },
+  0x9A: { label: 'Component or System Operating Conditions', description: 'Operating environment (voltage/temperature/pressure) prevented normal function.' },
+  0x9B: { label: 'High / Excessive Flow or Pressure', description: 'Measured flow or pressure exceeded component limits.' }
 };
+
+/**
+ * Decodes an ISO 14229-1 8-bit DTC Status Availability / Status Mask byte into individual flags.
+ * Accepts numeric byte (0x00..0xFF) or hex string ("0x2F", "AF").
+ */
+export function decodeDtcStatusByte(statusInput) {
+  let byte = null;
+  if (typeof statusInput === 'number' && !Number.isNaN(statusInput)) {
+    byte = statusInput & 0xFF;
+  } else if (typeof statusInput === 'string') {
+    const clean = statusInput.trim().replace(/^0x/i, '');
+    if (/^[0-9a-fA-F]{1,2}$/.test(clean)) {
+      byte = parseInt(clean, 16) & 0xFF;
+    }
+  }
+  if (byte === null) {
+    return {
+      raw: null,
+      hex: null,
+      testFailed: false,
+      testFailedThisOperationCycle: false,
+      pendingDTC: false,
+      confirmedDTC: false,
+      testNotCompletedSinceLastClear: false,
+      testFailedSinceLastClear: false,
+      testNotCompletedThisOperationCycle: false,
+      warningIndicatorRequested: false,
+      flags: []
+    };
+  }
+
+  const bitDefs = [
+    { bit: 7, mask: 0x80, key: 'warningIndicatorRequested', label: 'MIL / Warning Lamp Requested', short: 'MIL', tone: 'danger' },
+    { bit: 3, mask: 0x08, key: 'confirmedDTC', label: 'Confirmed DTC', short: 'Confirmed', tone: 'danger' },
+    { bit: 0, mask: 0x01, key: 'testFailed', label: 'Active / Failing Now', short: 'Active', tone: 'danger' },
+    { bit: 2, mask: 0x04, key: 'pendingDTC', label: 'Pending DTC', short: 'Pending', tone: 'warning' },
+    { bit: 1, mask: 0x02, key: 'testFailedThisOperationCycle', label: 'Failed This Drive Cycle', short: 'This Cycle', tone: 'warning' },
+    { bit: 5, mask: 0x20, key: 'testFailedSinceLastClear', label: 'Failed Since Last Clear', short: 'Since Clear', tone: 'neutral' },
+    { bit: 4, mask: 0x10, key: 'testNotCompletedSinceLastClear', label: 'Not Tested Since Clear', short: 'Untested', tone: 'neutral' },
+    { bit: 6, mask: 0x40, key: 'testNotCompletedThisOperationCycle', label: 'Not Tested This Cycle', short: 'Cycle Pending', tone: 'neutral' }
+  ];
+
+  const result = {
+    raw: byte,
+    hex: `0x${byte.toString(16).padStart(2, '0').toUpperCase()}`,
+    flags: []
+  };
+
+  for (const def of bitDefs) {
+    const set = (byte & def.mask) !== 0;
+    result[def.key] = set;
+    if (set) {
+      result.flags.push({ bit: def.bit, mask: `0x${def.mask.toString(16).padStart(2, '0').toUpperCase()}`, label: def.label, short: def.short, tone: def.tone });
+    }
+  }
+  return result;
+}
 
 /**
  * Seed baseline entries available synchronously prior to async JSON load.
@@ -878,7 +1034,101 @@ export function lookupDtc(rawCode, statusByte = null, symptomByte = null, option
     statusByte: statusByte !== null && statusByte !== undefined
       ? (typeof statusByte === 'number' ? `0x${statusByte.toString(16).padStart(2, '0').toUpperCase()}` : String(statusByte))
       : null,
+    statusDecoded: decodeDtcStatusByte(statusByte),
     isKnown: !!record,
     source
+  };
+}
+
+/**
+ * Searches the loaded offline clean-room DTC dictionary + custom entries.
+ * Supports:
+ *  - Code prefix/exact matches (e.g. "P0299", "U01", "00588")
+ *  - KWP2000 16384-offset decimal numbers (e.g. "16683" -> resolves P0299)
+ *  - SAE + FTB inputs (e.g. "B104A-15")
+ *  - Free-text search across title, system, meaning, causes, and fixes
+ *  - Family filter: 'all' | 'P' | 'C' | 'B' | 'U' | 'VAG' | 'custom'
+ *  - Severity filter: 'all' | 'danger' | 'warning' | 'info'
+ */
+export function searchDtcDatabase(query = '', options = {}) {
+  const family = String(options.family || 'all').toUpperCase();
+  const severity = String(options.severity || 'all').toLowerCase();
+  const limit = Number.isFinite(options.limit) ? options.limit : 80;
+  const rawQ = String(query || '').trim();
+  const qUpper = rawQ.toUpperCase();
+  const qLower = rawQ.toLowerCase();
+
+  // Check if query is a KWP 16384-offset powertrain decimal code (e.g. 16683 -> P0299)
+  let resolvedSaeFromKwp = null;
+  if (/^\d{5}$/.test(qUpper)) {
+    resolvedSaeFromKwp = vagKwpToSaePCode(parseInt(qUpper, 10));
+  }
+  // Strip FTB suffix if searching e.g. "B104A-15"
+  const saeFtbMatch = /^([PCBU][0-3][0-9A-F]{3})-?([0-9A-F]{2})$/.exec(qUpper);
+  const effectiveCodeQuery = saeFtbMatch ? saeFtbMatch[1] : qUpper;
+
+  // Build unified pool (custom entries override bundled)
+  const pool = new Map();
+  if (family !== 'CUSTOM') {
+    for (const [k, v] of Object.entries(DTC_KNOWLEDGE_BASE)) {
+      pool.set(k, { ...v, code: k, source: 'bundled' });
+    }
+  }
+  for (const [k, v] of CUSTOM_DTCS.entries()) {
+    pool.set(k, { ...v, code: k, source: 'custom' });
+  }
+
+  const familyCounts = { ALL: pool.size, P: 0, C: 0, B: 0, U: 0, VAG: 0, CUSTOM: CUSTOM_DTCS.size };
+  const matched = [];
+
+  for (const entry of pool.values()) {
+    const code = entry.code;
+    const isVag5 = /^\d{5}$/.test(code);
+    if (isVag5) familyCounts.VAG++;
+    else if (code[0] in familyCounts) familyCounts[code[0]]++;
+
+    if (family === 'CUSTOM' && entry.source !== 'custom') continue;
+    if (family === 'VAG' && !isVag5) continue;
+    if ((family === 'P' || family === 'C' || family === 'B' || family === 'U') && !code.startsWith(family)) continue;
+    if (severity !== 'all' && entry.severity !== severity) continue;
+
+    if (!rawQ) {
+      matched.push({ entry, rank: 10 });
+      continue;
+    }
+
+    let rank = null;
+    if (code === effectiveCodeQuery || (resolvedSaeFromKwp && code === resolvedSaeFromKwp)) {
+      rank = 0;
+    } else if (entry.vagCode && entry.vagCode.toUpperCase() === qUpper) {
+      rank = 1;
+    } else if (code.startsWith(effectiveCodeQuery)) {
+      rank = 2;
+    } else if (entry.title && entry.title.toLowerCase().includes(qLower)) {
+      rank = 3;
+    } else if (entry.system && entry.system.toLowerCase().includes(qLower)) {
+      rank = 4;
+    } else if (entry.meaning && entry.meaning.toLowerCase().includes(qLower)) {
+      rank = 5;
+    } else if (
+      (entry.causes && entry.causes.some(c => c.toLowerCase().includes(qLower))) ||
+      (entry.fixes && entry.fixes.some(f => f.toLowerCase().includes(qLower)))
+    ) {
+      rank = 6;
+    }
+
+    if (rank !== null) {
+      matched.push({ entry, rank });
+    }
+  }
+
+  matched.sort((a, b) => a.rank - b.rank || a.entry.code.localeCompare(b.entry.code));
+
+  return {
+    totalMatched: matched.length,
+    totalInDatabase: pool.size,
+    familyCounts,
+    resolvedSaeFromKwp,
+    results: matched.slice(0, limit).map(m => m.entry)
   };
 }

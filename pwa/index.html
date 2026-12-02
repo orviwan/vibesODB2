@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>vibesODB2 - The free and open source diagnostics &amp; customization for VAG vehicles</title>
-  
+  <title>vibesODB2 — Open-Source VAG Diagnostics, Telemetry &amp; Long Coding</title>
+
   <!-- PWA Meta Tags -->
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0b0f19">
+  <meta name="theme-color" content="#080a0f">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,922 +15,1126 @@
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
 
-  <!-- Stylesheet -->
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to workspace</a>
 
-  <!-- Top App Header -->
-  <header>
+  <!-- Compact Single-Row Top Instrument Bar -->
+  <header class="app-header">
     <div class="brand">
-      <div class="logo-badge">VIBES</div>
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="6" width="18" height="12" rx="2.5"/>
+          <path d="M7 10h.01M10.5 10h.01M13.5 10h.01M17 10h.01M8.5 14h7"/>
+        </svg>
+      </span>
       <div class="brand-headings">
         <h1>vibesODB2</h1>
-        <span class="brand-tagline">The free and open source diagnostics &amp; customization for VAG vehicles</span>
+        <span class="brand-tagline">VAG Diagnostics · UDS Long Coding · Telemetry</span>
       </div>
     </div>
+
     <div class="header-actions">
-      <button id="btn-wake-lock" class="wake-pill" title="Prevent screen from sleeping while driving">Screen Lock: Off</button>
-      <div class="status-pill">
+      <div class="status-pill" aria-live="polite">
         <span id="status-dot" class="dot"></span>
-        <span id="status-text">Disconnected</span>
+        <span id="status-text">Offline</span>
       </div>
-      <button id="btn-ble-connect" class="btn-ble">
-        <span>⚡</span> Connect BLE
+
+      <button id="btn-ble-connect" type="button" class="btn-connect">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"/></svg>
+        <span class="btn-connect-label">Connect</span>
       </button>
-      <button id="btn-open-sim-modal" class="btn-ble" style="background: rgba(56, 189, 248, 0.15); border-color: rgba(56, 189, 248, 0.4); color: #38bdf8;" title="Virtual Vehicle Simulator">
-        <span>🎮</span> Simulator
+
+      <button id="btn-open-sim-modal" type="button" class="btn-icon-pill" title="Virtual Vehicle Simulator" aria-label="Virtual Vehicle Simulator">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+        <span class="pill-label">Sim</span>
+      </button>
+
+      <button id="btn-wake-lock" type="button" class="btn-icon-only wake-pill" title="Prevent screen sleep while driving" aria-label="Screen Wake Lock" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+      </button>
+
+      <button id="btn-theme-toggle" type="button" class="btn-icon-only" title="Toggle Dark / Daylight Garage Theme" aria-label="Toggle color theme" aria-pressed="false">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
     </div>
   </header>
 
-  <!-- Sticky Tabs Navigation -->
-  <nav class="tabs-nav">
-    <button class="tab-btn active" data-tab="tab-cockpit">Live Dashboard</button>
-    <button class="tab-btn" data-tab="tab-coding">Feature Coding</button>
-    <button class="tab-btn" data-tab="tab-matrix">Byte Matrix</button>
-    <button class="tab-btn" data-tab="tab-service">Service</button>
-    <button class="tab-btn" data-tab="tab-backups">Backups</button>
-    <button class="tab-btn" data-tab="tab-dtcs">Fault Codes</button>
+  <!-- Primary Navigation (Top Tab Bar on Desktop, Fixed Bottom Dock on Mobile) -->
+  <nav class="tabs-nav" aria-label="Workspace sections" role="tablist">
+    <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="tab-cockpit" data-tab="tab-cockpit">
+      <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+      <span class="tab-label-full">Live Dashboard</span>
+      <span class="tab-label-short">Dash</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-dtcs" data-tab="tab-dtcs">
+      <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+      <span class="tab-label-full">Fault Codes</span>
+      <span class="tab-label-short">Faults</span>
+      <span id="nav-dtc-badge" class="nav-count-badge" hidden>0</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-coding" data-tab="tab-coding">
+      <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
+      <span class="tab-label-full">Feature Coding</span>
+      <span class="tab-label-short">Coding</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-matrix" data-tab="tab-matrix">
+      <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span class="tab-label-full">Byte Matrix</span>
+      <span class="tab-label-short">Matrix</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-service" data-tab="tab-service">
+      <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+      <span class="tab-label-full">Readiness &amp; Service</span>
+      <span class="tab-label-short">Service</span>
+    </button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-backups" data-tab="tab-backups">
+      <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1.5"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>
+      <span class="tab-label-full">Backups</span>
+      <span class="tab-label-short">Backups</span>
+    </button>
   </nav>
 
-  <!-- Tab 1: Live Dashboard Telemetry -->
-  <main id="tab-cockpit" class="tab-content active">
-    <!-- Bluetooth Connection Notice Banner -->
-    <div id="cockpit-ble-notice" class="ble-notice-banner">
-      <span style="font-size: 1.3rem;">🟡</span>
-      <div>
-        <h4 style="font-size: 0.92rem; font-weight: 700;">Offline Demo Mode (Disconnected)</h4>
-        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
-          Currently viewing offline baseline demo. Tap <strong>Connect BLE</strong> to pair with your OBD-II adapter, read live ECU parameters, and stream real-time vehicle telemetry.
-        </p>
+  <!-- Single Semantic Main Landmark -->
+  <main id="main-content" class="app-main" tabindex="-1">
+
+    <!-- Persistent Simulator Control Strip (Visible only while Virtual Vehicle is active) -->
+    <div id="sim-quick-bar" class="sim-strip" style="display:none;">
+      <div class="sim-strip-info">
+        <span class="pill pill-info">VIRTUAL BUS</span>
+        <strong id="sim-strip-profile">VW Transporter T5.1</strong>
+        <span id="sim-strip-vin" class="mono muted">WV1ZZZ7EZEH012345</span>
+      </div>
+      <div class="sim-strip-controls">
+        <button type="button" id="btn-sim-state-off" class="btn btn-xs btn-ghost">Ignition OFF</button>
+        <button type="button" id="btn-sim-state-on" class="btn btn-xs btn-ghost">Key ON (0 RPM)</button>
+        <button type="button" id="btn-sim-state-run" class="btn btn-xs btn-ghost">Running</button>
+        <button type="button" id="btn-sim-inject-fault" class="btn btn-xs btn-secondary">+ Inject P0299</button>
+        <button type="button" id="btn-sim-quick-stop" class="btn btn-xs btn-danger">Stop Sim</button>
       </div>
     </div>
 
-    <!-- Vehicle Ignition OFF Warning Banner -->
-    <div id="banner-ignition-off" class="ble-notice-banner" style="display:none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); margin-bottom: 1.25rem;">
-      <span style="font-size: 1.5rem;">🔑</span>
-      <div style="flex:1;">
-        <h4 style="font-size: 0.95rem; font-weight: 700; color: #fbbf24; margin:0;">Vehicle Ignition is OFF (Terminal 15 Inactive)</h4>
-        <p style="font-size: 0.8rem; color: #cbd5e1; margin-top: 3px;">
-          OBD-II Pin 16 provides permanent 12V battery power so your adapter is connected, but vehicle ECUs are powered down. <strong>Turn vehicle ignition key to Position 2 (dash lights ON, engine OFF)</strong> to communicate with the vehicle.
-        </p>
-      </div>
-      <button id="btn-recheck-ignition" type="button" class="btn" style="font-size:0.75rem; padding:5px 12px; background:#fbbf24; color:#000; font-weight:700; border:none; border-radius:6px; cursor:pointer;">🔄 Check Ignition</button>
-    </div>
+    <!-- =================================================================== -->
+    <!-- TAB 1: LIVE DASHBOARD TELEMETRY                                     -->
+    <!-- =================================================================== -->
+    <section id="tab-cockpit" class="tab-content active" role="tabpanel" aria-label="Live Dashboard">
 
-    <!-- Automatic Cockpit DTC Fault Codes Alert Panel -->
-    <div id="cockpit-dtc-alert" class="card" style="display:none; margin-bottom: 1.25rem; border-left: 4px solid var(--danger); background: rgba(239, 68, 68, 0.08); padding: 1rem 1.25rem;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
-        <div style="display:flex; align-items:center; gap:0.75rem;">
-          <span style="font-size: 1.6rem;">⚠️</span>
-          <div>
-            <h4 id="cockpit-dtc-title" style="font-size: 0.95rem; font-weight: 700; color: #f87171; margin:0;">Diagnostic Trouble Codes Detected</h4>
-            <p id="cockpit-dtc-desc" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 3px;">
-              Active fault codes found in vehicle memory.
-            </p>
-          </div>
+      <!-- Offline / Demo Notice -->
+      <div id="cockpit-ble-notice" class="notice-banner notice-info">
+        <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <div class="notice-body">
+          <h2>Offline Mode</h2>
+          <p>Tap <strong>Connect</strong> for a BLE OBD-II adapter, or launch the built-in <strong>Sim</strong> to test diagnostics, long coding, and live telemetry without hardware.</p>
         </div>
-        <button id="btn-cockpit-view-dtcs" class="btn btn-danger" style="font-size:0.82rem; padding: 6px 14px; font-weight:600;">
-          🔍 Open Fault Codes Diagnostic
-        </button>
-      </div>
-    </div>
-
-    <div class="cockpit-grid">
-      <!-- Radial Tachometer & Speedometer -->
-      <div class="card">
-        <div class="card-title">
-          <span>Engine Tachometer & Speed</span>
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted);" id="telemetry-hz">0.0 Hz</span>
-            <span class="gear-badge" id="gauge-gear-val">--</span>
-          </div>
-        </div>
-        <div class="gauge-container">
-          <svg id="tachometer-svg" class="dial-svg" viewBox="0 0 240 210"></svg>
-          <div class="gauge-readout">
-            <div class="gauge-speed" id="gauge-speed-val">0</div>
-            <button id="gauge-unit-toggle" class="gauge-unit" title="Click to toggle KM/H / MPH">KM/H</button>
-            <div class="gauge-rpm-val" id="gauge-rpm-val">0 RPM</div>
-          </div>
-        </div>
+        <button type="button" id="btn-cockpit-launch-sim" class="btn btn-sm btn-secondary">Launch Simulator</button>
       </div>
 
-      <!-- Turbo Boost & Dynamics -->
-      <div class="card">
-        <div class="card-title">
-          <span>Manifold Boost & Throttle</span>
+      <!-- Vehicle Ignition OFF Warning -->
+      <div id="banner-ignition-off" class="notice-banner notice-warn" style="display:none;">
+        <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></svg>
+        <div class="notice-body">
+          <h2>Vehicle Ignition Is OFF (Terminal 15 Inactive)</h2>
+          <p>OBD-II Pin 16 powers the adapter continuously, but vehicle ECUs are asleep. Turn the key to <strong>Position 2 (dash lights ON, engine OFF)</strong> to talk to modules.</p>
         </div>
-        <div class="metric-row">
-          <span class="metric-label">Manifold Boost</span>
-          <span class="metric-value" id="metric-boost-val" style="color: var(--primary-light);">-- bar</span>
-        </div>
-        <div class="progress-bar-bg">
-          <div id="progress-boost" class="progress-bar-fill" style="width: 0%;"></div>
-        </div>
-
-        <div class="metric-row" style="margin-top: 1.25rem;">
-          <span class="metric-label">Throttle / Pedal Position</span>
-          <span class="metric-value" id="metric-throttle-val">-- %</span>
-        </div>
-
-        <div class="metric-row" style="margin-top: 0.65rem;">
-          <span class="metric-label">Calculated Engine Load</span>
-          <span class="metric-value" id="metric-load-val">-- %</span>
-        </div>
-
-        <div class="metric-row" style="margin-top: 0.65rem;">
-          <span class="metric-label">Battery Voltage</span>
-          <span class="metric-value" id="metric-voltage-val" style="color: #38bdf8;">-- V</span>
-        </div>
+        <button id="btn-recheck-ignition" type="button" class="btn btn-sm btn-warn">Recheck Ignition</button>
       </div>
 
-      <!-- Live Fuel Economy & Consumption -->
-      <div class="card" id="card-fuel-economy">
-        <div class="card-title">
-          <span>⛽ Live Fuel Economy &amp; Efficiency</span>
-          <span id="fuel-state-badge" class="badge-tag" style="background: rgba(16, 185, 129, 0.15); color: #34d399; font-size: 0.72rem; padding: 2px 8px; border-radius: 4px;">Live</span>
+      <!-- Active Faults Alert Strip -->
+      <div id="cockpit-dtc-alert" class="notice-banner notice-danger" style="display:none;">
+        <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div class="notice-body">
+          <h2 id="cockpit-dtc-title">Diagnostic Trouble Codes Detected</h2>
+          <p id="cockpit-dtc-desc">Active fault codes found in vehicle memory.</p>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.5rem;">
-          <div style="background: rgba(15, 23, 42, 0.6); padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); text-align: center;">
-            <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 2px;">Instant Economy</div>
-            <div id="val-cockpit-mpg" style="font-size: 1.35rem; font-weight: 800; font-family: var(--font-mono); color: #38bdf8;">-- MPG</div>
-            <div id="val-cockpit-l100" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">-- L/100km</div>
-          </div>
-          <div style="background: rgba(15, 23, 42, 0.6); padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); text-align: center;">
-            <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 2px;">Fuel Rate (Idle / Flow)</div>
-            <div id="val-cockpit-fuel-rate" style="font-size: 1.35rem; font-weight: 800; font-family: var(--font-mono); color: #f59e0b;">-- L/h</div>
-            <div id="val-cockpit-fuel-sub" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">Engine Fuel Flow</div>
-          </div>
-        </div>
-        <div style="margin-top: 0.75rem; font-size: 0.72rem; color: var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
-          <span>Mode: <strong id="lbl-fuel-status" style="color:#cbd5e1;">Awaiting Telemetry</strong></span>
-          <button id="btn-toggle-fuel-unit" type="button" class="btn" style="font-size:0.7rem; padding:2px 8px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); color:#94a3b8; border-radius:4px; cursor:pointer;">Units: UK MPG</button>
-        </div>
+        <button id="btn-cockpit-view-dtcs" type="button" class="btn btn-sm btn-danger">Inspect Faults</button>
       </div>
 
-      <!-- Thermal & Emission Diagnostics -->
-      <div class="card">
-        <div class="card-title">
-          <span>Thermal & DPF Diagnostics</span>
-        </div>
-        <div class="metric-row">
-          <span class="metric-label">Coolant Temperature</span>
-          <span class="metric-value" id="metric-coolant-val">-- °C</span>
-        </div>
-        <div class="progress-bar-bg">
-          <div id="progress-coolant" class="progress-bar-fill thermal" style="width: 0%;"></div>
-        </div>
-
-        <div class="metric-row" style="margin-top: 1rem;">
-          <span class="metric-label">Engine Oil Temp</span>
-          <span class="metric-value" id="metric-oil-val">-- °C</span>
-        </div>
-
-        <div class="metric-row" style="margin-top: 0.5rem;">
-          <span class="metric-label">Intake Air Temp (IAT)</span>
-          <span class="metric-value" id="metric-iat-val">-- °C</span>
-        </div>
-        <div class="metric-row" style="margin-top: 0.5rem;">
-          <span class="metric-label">Exhaust Gas Temp (EGT)</span>
-          <span class="metric-value" id="metric-egt-val">-- °C</span>
-        </div>
-
-        <div class="metric-row" style="margin-top: 0.5rem;">
-          <span class="metric-label">DPF Soot Calculated</span>
-          <span class="metric-value" id="metric-soot-val" style="color: #fbbf24;">-- g</span>
-        </div>
-        <div class="progress-bar-bg">
-          <div id="progress-soot" class="progress-bar-fill" style="width: 0%; background: linear-gradient(90deg, #10b981, #f59e0b, #ef4444);"></div>
-        </div>
-
-        <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-muted); margin-top:0.4rem;">
-          <span>DPF Soot Measured: <strong id="metric-soot-meas-val" style="color:#cbd5e1; font-family:var(--font-mono);">-- g</strong></span>
-          <span>Oil Ash: <strong id="metric-ash-val" style="color:#cbd5e1; font-family:var(--font-mono);">-- g</strong></span>
-        </div>
-      </div>
-
-      <!-- Vehicle Identity & ECU Specs -->
-      <div class="card vehicle-specs-card">
-        <div class="card-title">
-          <span>Vehicle Identity &amp; ECU Specifications</span>
-          <span id="vehicle-detected-badge" class="badge-tag" style="background: rgba(100, 116, 139, 0.2); color: #94a3b8; font-size: 0.72rem; padding: 2px 8px; border-radius: 4px;">Disconnected</span>
-        </div>
-        
-        <div class="specs-grid">
-          <div class="spec-box">
-            <div class="spec-label">License Plate / Reg</div>
-            <div class="spec-val highlight" style="display:flex; align-items:center; gap:6px;">
-              <span id="display-vehicle-reg" class="plate-badge" style="background:#fbbf24; color:#000; font-weight:800; font-family:var(--font-mono); padding:1px 7px; border-radius:4px; border:1px solid #d97706; letter-spacing:1px; font-size:0.82rem;">--</span>
-              <button id="btn-edit-vehicle-reg" type="button" class="btn" style="padding:2px 6px; font-size:0.68rem; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:#cbd5e1; border-radius:3px; cursor:pointer;" title="Set vehicle registration / license plate">✏️ Edit</button>
+      <div class="cockpit-grid">
+        <!-- Cluster Card: Precision Radial Tachometer & Speed -->
+        <article class="card card-cluster">
+          <div class="card-head">
+            <h2 class="card-title">Primary Cluster</h2>
+            <div class="cluster-meta">
+              <span class="hz-badge mono" id="telemetry-hz">0.0 Hz</span>
+              <span class="gear-badge mono" id="gauge-gear-val" aria-label="Estimated gear">--</span>
             </div>
           </div>
-          <div class="spec-box">
-            <div class="spec-label">Model &amp; Chassis</div>
-            <div class="spec-val highlight" id="info-vehicle-model">--</div>
+
+          <div class="gauge-stage">
+            <svg id="tachometer-svg" class="dial-svg" viewBox="0 0 260 220" role="img" aria-label="Engine tachometer and vehicle speed gauge"></svg>
+            <div class="gauge-readout">
+              <div class="gauge-speed mono" id="gauge-speed-val">0</div>
+              <button id="gauge-unit-toggle" type="button" class="gauge-unit" title="Toggle KM/H and MPH">KM/H</button>
+              <div class="gauge-rpm-val mono" id="gauge-rpm-val">0 RPM</div>
+            </div>
           </div>
-          <div class="spec-box">
-            <div class="spec-label">VIN (Chassis ID)</div>
-            <div class="spec-val mono" id="info-vehicle-vin">--</div>
+
+          <div class="peak-strip">
+            <div class="peak-cell">
+              <span>Peak RPM</span>
+              <strong id="peak-rpm-val" class="mono">--</strong>
+            </div>
+            <div class="peak-cell">
+              <span>Peak Speed</span>
+              <strong id="peak-speed-val" class="mono">--</strong>
+            </div>
+            <div class="peak-cell">
+              <span>Peak Boost</span>
+              <strong id="peak-boost-val" class="mono">--</strong>
+            </div>
+            <button id="btn-reset-peaks" type="button" class="btn btn-xs btn-ghost" title="Reset session peak markers">Reset</button>
           </div>
-          <div class="spec-box">
-            <div class="spec-label">Chassis Serial Number</div>
-            <div class="spec-val mono" id="info-vehicle-serial">--</div>
+        </article>
+
+        <!-- Dynamics Card: Boost, Throttle, Load, Trims & Voltage -->
+        <article class="card">
+          <div class="card-head">
+            <h2 class="card-title">Engine Dynamics &amp; Mixture</h2>
+            <span class="mono voltage-pill" id="metric-voltage-val">-- V</span>
           </div>
-          <div class="spec-box">
-            <div class="spec-label">Manufacturing Plant</div>
-            <div class="spec-val" id="info-vehicle-plant">--</div>
+
+          <div class="bar-metric">
+            <div class="metric-row">
+              <span class="metric-label">Manifold Boost</span>
+              <span class="metric-value mono text-accent" id="metric-boost-val">-- bar</span>
+            </div>
+            <div class="meter-track"><div id="progress-boost" class="meter-fill" style="width: 0%;"></div></div>
           </div>
-          <div class="spec-box">
-            <div class="spec-label">ECU Spare Part Number</div>
-            <div class="spec-val mono" id="info-ecu-part">--</div>
+
+          <div class="bar-metric">
+            <div class="metric-row">
+              <span class="metric-label">Throttle / Pedal</span>
+              <span class="metric-value mono" id="metric-throttle-val">-- %</span>
+            </div>
+            <div class="meter-track"><div id="progress-throttle" class="meter-fill meter-emerald" style="width: 0%;"></div></div>
           </div>
-          <div class="spec-box">
-            <div class="spec-label">ECU Hardware Number</div>
-            <div class="spec-val mono" id="info-ecu-hw">--</div>
+
+          <div class="kv-grid-2">
+            <div class="kv-tile">
+              <span>Calc. Load</span>
+              <strong id="metric-load-val" class="mono">-- %</strong>
+            </div>
+            <div class="kv-tile">
+              <span>Timing Adv.</span>
+              <strong id="metric-timing-val" class="mono">-- °</strong>
+            </div>
+            <div class="kv-tile">
+              <span>STFT Bank 1</span>
+              <strong id="metric-stft-val" class="mono">-- %</strong>
+            </div>
+            <div class="kv-tile">
+              <span>LTFT Bank 1</span>
+              <strong id="metric-ltft-val" class="mono">-- %</strong>
+            </div>
           </div>
-          <div class="spec-box">
-            <div class="spec-label">ECU Software Version</div>
-            <div class="spec-val mono" id="info-ecu-sw">--</div>
+        </article>
+
+        <!-- Thermal & DPF Card -->
+        <article class="card">
+          <div class="card-head">
+            <h2 class="card-title">Thermal &amp; DPF</h2>
+            <span class="muted mono text-xs" id="metric-baro-val">-- kPa</span>
           </div>
-          <div class="spec-box">
-            <div class="spec-label">ECU Serial Number</div>
-            <div class="spec-val mono" id="info-ecu-serial">--</div>
+
+          <div class="bar-metric">
+            <div class="metric-row">
+              <span class="metric-label">Coolant Temp</span>
+              <span class="metric-value mono" id="metric-coolant-val">-- °C</span>
+            </div>
+            <div class="meter-track"><div id="progress-coolant" class="meter-fill meter-thermal" style="width: 0%;"></div></div>
           </div>
-        </div>
-      </div>
 
-      <!-- Real-Time Telemetry Graph & Session CSV Logger -->
-      <div class="card graph-card" style="grid-column: 1 / -1;">
-        <div class="card-title" style="flex-wrap:wrap; gap:0.75rem;">
-          <div style="display:flex; align-items:center; gap:0.5rem;">
-            <span>📈 Live Telemetry Scope &amp; Session Logger</span>
-            <span id="telemetry-record-badge" class="badge-tag" style="background: rgba(100, 116, 139, 0.2); color: #94a3b8; font-size: 0.72rem; padding: 2px 8px; border-radius: 4px;">Idle</span>
+          <div class="kv-grid-2">
+            <div class="kv-tile">
+              <span>Engine Oil</span>
+              <strong id="metric-oil-val" class="mono">-- °C</strong>
+            </div>
+            <div class="kv-tile">
+              <span>Intake Air</span>
+              <strong id="metric-iat-val" class="mono">-- °C</strong>
+            </div>
+            <div class="kv-tile">
+              <span>Exhaust (EGT)</span>
+              <strong id="metric-egt-val" class="mono">-- °C</strong>
+            </div>
+            <div class="kv-tile">
+              <span>Ambient Air</span>
+              <strong id="metric-ambient-val" class="mono">-- °C</strong>
+            </div>
           </div>
-          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            <button id="btn-record-telemetry" class="btn btn-primary" style="font-size:0.78rem; padding: 5px 12px;">⏺️ Start Recording</button>
-            <button id="btn-clear-telemetry" class="btn btn-secondary" style="font-size:0.78rem; padding: 5px 12px;">🗑️ Clear Buffer</button>
-            <button id="btn-export-telemetry-csv" class="btn btn-secondary" style="font-size:0.78rem; padding: 5px 12px;" title="Export sampled run to CSV file">📥 Download CSV Log (.csv)</button>
+
+          <div class="bar-metric" style="margin-top:0.75rem;">
+            <div class="metric-row">
+              <span class="metric-label">DPF Soot (Calculated)</span>
+              <span class="metric-value mono text-warn" id="metric-soot-val">-- g</span>
+            </div>
+            <div class="meter-track"><div id="progress-soot" class="meter-fill meter-thermal" style="width: 0%;"></div></div>
           </div>
-        </div>
-
-        <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-bottom: 0.75rem; font-size:0.78rem; color: var(--text-muted);">
-          <span style="display:inline-flex; align-items:center; gap:4px;"><span style="display:inline-block; width:10px; height:10px; background:#38bdf8; border-radius:2px;"></span> RPM (x100)</span>
-          <span style="display:inline-flex; align-items:center; gap:4px;"><span style="display:inline-block; width:10px; height:10px; background:#10b981; border-radius:2px;"></span> Speed (km/h)</span>
-          <span style="display:inline-flex; align-items:center; gap:4px;"><span style="display:inline-block; width:10px; height:10px; background:#f59e0b; border-radius:2px;"></span> Boost (bar x50)</span>
-          <span style="display:inline-flex; align-items:center; gap:4px;"><span style="display:inline-block; width:10px; height:10px; background:#ec4899; border-radius:2px;"></span> Pedal / Throttle (%)</span>
-          <span style="display:inline-flex; align-items:center; gap:4px;"><span style="display:inline-block; width:10px; height:10px; background:#ef4444; border-radius:2px;"></span> Coolant (°C)</span>
-          <span style="display:inline-flex; align-items:center; gap:4px;"><span style="display:inline-block; width:10px; height:10px; background:#a855f7; border-radius:2px;"></span> EGT (°C / 10)</span>
-          <span style="margin-left:auto; font-family:var(--font-mono); color:#cbd5e1;" id="telemetry-sample-count">0 samples</span>
-        </div>
-
-        <div class="chart-canvas-container" style="position:relative; width:100%; height:220px; background:#070a12; border-radius:8px; border:1px solid #1e293b; overflow:hidden;">
-          <canvas id="telemetry-chart-canvas" width="800" height="220" style="width:100%; height:100%; display:block;"></canvas>
-        </div>
-      </div>
-    </div>
-  </main>
-
-  <!-- Tab 2: Schema-Driven Feature Coding -->
-  <main id="tab-coding" class="tab-content">
-    <div id="coding-ble-notice" class="ble-notice-banner">
-      <span style="font-size: 1.3rem;">🟡</span>
-      <div>
-        <h4 style="font-size: 0.92rem; font-weight: 700;">Offline Demo Mode (Mock Buffer Loaded)</h4>
-        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
-          Currently showing offline mock buffer. Connect Bluetooth to your vehicle to automatically read live factory Long Coding from your Central Electrics module (BCM 0x09).
-        </p>
-      </div>
-    </div>
-
-    <!-- Feature Coding Ignition OFF Banner -->
-    <div id="coding-ignition-notice" class="ble-notice-banner" style="display:none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); margin-bottom: 1.25rem;">
-      <span style="font-size: 1.5rem;">🔒</span>
-      <div style="flex:1;">
-        <h4 style="font-size: 0.95rem; font-weight: 700; color: #fbbf24; margin:0;">Feature Coding Locked: Vehicle Ignition is OFF</h4>
-        <p style="font-size: 0.8rem; color: #cbd5e1; margin-top: 3px;">
-          Writing long-coding EEPROM configuration requires active Terminal 15 power. Turn vehicle ignition key to Position 2 (dash lights ON, engine OFF) before reading or writing controller configurations.
-        </p>
-      </div>
-      <button id="btn-recheck-ignition-coding" type="button" class="btn" style="font-size:0.75rem; padding:5px 12px; background:#fbbf24; color:#000; font-weight:700; border:none; border-radius:6px; cursor:pointer;">🔄 Check Ignition</button>
-    </div>
-
-    <div class="card" style="margin-bottom: 1.25rem;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.75rem;">
-        <div class="card-title" style="margin:0;">Select Target Vehicle Platform & Module</div>
-        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-          <button id="btn-read-live-coding" class="btn btn-primary" style="font-size:0.78rem; padding:5px 12px; background:linear-gradient(135deg, #0284c7, #0369a1);" title="Read real factory Long Coding directly from ECU">🔄 Read Vehicle Long Coding</button>
-          <button id="btn-open-add-custom" class="btn btn-secondary" style="font-size:0.78rem; padding:5px 12px;">➕ Add Custom Setting</button>
-          <button id="btn-export-community-schema" class="btn btn-secondary" style="font-size:0.78rem; padding:5px 12px;" title="Export active schema and custom settings for sharing">📤 Export Schema</button>
-        </div>
-      </div>
-      <select id="schema-select" class="select-box"></select>
-    </div>
-
-    <!-- Platform Mismatch Warning Banner -->
-    <div id="coding-platform-mismatch-banner" style="display:none; margin-bottom:1rem; padding:0.75rem 1rem; border-radius:8px; background:rgba(245, 158, 11, 0.12); border:1px solid rgba(245, 158, 11, 0.35); color:#fbbf24; font-size:0.82rem;">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
-        <div>
-          <strong>⚠️ Platform Mismatch Detected:</strong>
-          <span id="coding-platform-mismatch-text">Connected vehicle appears to be on a different platform.</span>
-        </div>
-        <button id="btn-auto-switch-schema" type="button" class="btn" style="font-size:0.75rem; padding:4px 10px; background:var(--warning); color:#000; font-weight:700; border:none; border-radius:4px; cursor:pointer;">Switch to Detected Platform</button>
-      </div>
-    </div>
-
-    <!-- Feature Filter Bar -->
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
-      <div id="feature-filter-tabs" style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
-        <button type="button" class="btn-filter-feat active" data-filter="all" style="font-size: 0.75rem; padding: 4px 10px; border-radius: 6px; background: var(--primary); color: #fff; border: 1px solid var(--primary); cursor: pointer;">All Settings (<span id="count-feat-all">0</span>)</button>
-        <button type="button" class="btn-filter-feat" data-filter="active" style="font-size: 0.75rem; padding: 4px 10px; border-radius: 6px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); cursor: pointer;">🟢 Active / ON (<span id="count-feat-active">0</span>)</button>
-        <button type="button" class="btn-filter-feat" data-filter="inactive" style="font-size: 0.75rem; padding: 4px 10px; border-radius: 6px; background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid var(--border-color); cursor: pointer;">⚪ Disabled / OFF (<span id="count-feat-inactive">0</span>)</button>
-        <button type="button" class="btn-filter-feat" data-filter="unsupported" id="btn-filter-unsupported" style="display: none; font-size: 0.75rem; padding: 4px 10px; border-radius: 6px; background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); cursor: pointer;">🚫 Unsupported (<span id="count-feat-unsupported">0</span>)</button>
-      </div>
-      <div id="feature-summary-pill" style="font-size: 0.75rem; color: #94a3b8; font-family: var(--font-mono);">
-        Live Coding: <span id="val-coding-bytes-len">30</span> Bytes Loaded
-      </div>
-    </div>
-
-    <div id="feature-list-container" class="feature-list">
-      <!-- Populated dynamically via schemas.js -->
-    </div>
-  </main>
-
-  <!-- Tab 3: Interactive Byte Matrix -->
-  <main id="tab-matrix" class="tab-content">
-    <div id="matrix-ble-notice" class="ble-notice-banner">
-      <span style="font-size: 1.3rem;">⚡</span>
-      <div>
-        <h4 style="font-size: 0.92rem; font-weight: 700;">Bluetooth Disconnected</h4>
-        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
-          Connect to your OBD-II adapter to read, inspect, and modify ECU Byte Matrix.
-        </p>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom: 1.25rem;">
-      <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-        <div>
-          <span>30-Byte Coding Buffer</span>
-          <span id="selected-byte-index" style="color: var(--primary-light); font-family: var(--font-mono); font-size: 0.85rem; margin-left:8px;">Byte 0 (0x68)</span>
-        </div>
-        <button id="btn-matrix-read-coding" class="btn btn-secondary" style="font-size:0.75rem; padding:4px 10px;" title="Re-read coding from ECU">🔄 Refresh from ECU</button>
-      </div>
-      <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-        Click any byte below to inspect and flip its individual 8 bits:
-      </p>
-      <div id="byte-grid-container" class="byte-grid">
-        <!-- Populated dynamically -->
-      </div>
-      
-      <div style="margin-top: 1.25rem;">
-        <span style="font-size: 0.85rem; font-weight:700; color:var(--text-muted);">INDIVIDUAL BIT SWITCHES (0–7):</span>
-        <div id="bit-switches-container" class="bit-switches">
-          <!-- Populated dynamically -->
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">Raw Hexadecimal Payload</div>
-      <input type="text" id="raw-hex-input" class="hex-input" spellcheck="false" autocomplete="off" readonly />
-      <div style="display:flex; justify-content:flex-end; gap:0.75rem; margin-top:1rem;">
-        <button id="btn-reset-hex" class="btn btn-secondary" disabled title="Connect Bluetooth to reset baseline">Reset to Baseline</button>
-        <button id="btn-apply-hex" class="btn btn-primary" disabled title="Connect Bluetooth to write hex">Audit & Write Hex</button>
-      </div>
-    </div>
-  </main>
-
-  <!-- Tab 4: Service & Maintenance Tools -->
-  <main id="tab-service" class="tab-content">
-    <div id="service-ble-notice" class="ble-notice-banner">
-      <span style="font-size: 1.3rem;">⚡</span>
-      <div>
-        <h4 style="font-size: 0.92rem; font-weight: 700;">Bluetooth Disconnected</h4>
-        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
-          Connect to your OBD-II adapter to read the standard OBD odometer.
-        </p>
-      </div>
-    </div>
-
-    <div class="service-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem;">
-      <!-- Card 1: Standard OBD-II odometer (SAE J1979 PID A6) -->
-      <div class="card">
-        <div class="card-title">
-          <span>📏 OBD Odometer (SAE J1979 PID A6)</span>
-        </div>
-        <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.75rem;">
-          Reads the standardised odometer value from the engine control unit, when the ECU implements it. No manufacturer-specific identifiers are used.
-        </p>
-
-        <div style="margin-bottom: 0.75rem;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 4px;">
-            <label for="input-dash-odometer" style="font-size: 0.75rem; color: var(--text-muted); display: block; margin: 0;">Dashboard odometer (optional, for comparison)</label>
-            <button id="btn-toggle-odometer-unit" type="button" class="btn btn-secondary" style="font-size:0.72rem; padding:2px 8px; border-radius:4px;" title="Toggle distance unit">Units: KM</button>
+          <div class="sub-metric-row">
+            <span>Measured: <strong id="metric-soot-meas-val" class="mono">-- g</strong></span>
+            <span>Oil Ash: <strong id="metric-ash-val" class="mono">-- g</strong></span>
           </div>
-          <input type="number" id="input-dash-odometer" class="select-box" style="width: 100%; padding: 4px 8px; font-size: 0.82rem;" placeholder="e.g. 85400" />
-        </div>
+        </article>
 
-        <button id="btn-check-obd-odometer" class="btn btn-primary" style="width: 100%; justify-content: center; font-weight: 600;">
-          🔍 Read OBD Odometer
+        <!-- Fuel Economy & Efficiency Card -->
+        <article class="card" id="card-fuel-economy">
+          <div class="card-head">
+            <h2 class="card-title">Fuel Economy &amp; Flow</h2>
+            <div class="head-actions">
+              <span id="fuel-state-badge" class="pill pill-ok">Standby</span>
+              <button id="btn-toggle-fuel-unit" type="button" class="btn btn-xs btn-ghost">UK MPG</button>
+            </div>
+          </div>
+
+          <div class="dual-kpi">
+            <div class="kpi-well">
+              <span class="kpi-label">Instant Economy</span>
+              <strong id="val-cockpit-mpg" class="kpi-big mono text-accent">-- MPG</strong>
+              <span id="val-cockpit-l100" class="kpi-sub mono">-- L/100km</span>
+            </div>
+            <div class="kpi-well">
+              <span class="kpi-label">Fuel Flow Rate</span>
+              <strong id="val-cockpit-fuel-rate" class="kpi-big mono text-warn">-- L/h</strong>
+              <span id="val-cockpit-fuel-sub" class="kpi-sub">Engine Flow</span>
+            </div>
+          </div>
+
+          <div class="sub-metric-row" style="margin-top:0.75rem;">
+            <span>Mode: <strong id="lbl-fuel-status">Awaiting Telemetry</strong></span>
+            <span>Rail: <strong id="metric-rail-val" class="mono">-- bar</strong></span>
+          </div>
+        </article>
+
+        <!-- Live Multi-Channel Telemetry Scope -->
+        <article class="card span-full graph-card">
+          <div class="card-head wrap">
+            <div class="head-title-row">
+              <h2 class="card-title">Multi-Channel Telemetry Scope</h2>
+              <span id="telemetry-record-badge" class="pill pill-neutral">Idle</span>
+              <span class="mono text-xs muted" id="telemetry-sample-count">0 samples</span>
+            </div>
+            <div class="btn-row">
+              <button id="btn-record-telemetry" type="button" class="btn btn-sm btn-primary">Record</button>
+              <button id="btn-clear-telemetry" type="button" class="btn btn-sm btn-secondary">Clear</button>
+              <button id="btn-export-telemetry-csv" type="button" class="btn btn-sm btn-secondary">Export CSV</button>
+            </div>
+          </div>
+
+          <div id="scope-channel-toggles" class="scope-legend" role="group" aria-label="Toggle telemetry graph channels">
+            <button type="button" class="legend-chip active" data-channel="rpm" aria-pressed="true"><span class="swatch" style="--swatch:#38bdf8"></span>RPM (×100)</button>
+            <button type="button" class="legend-chip active" data-channel="speed" aria-pressed="true"><span class="swatch" style="--swatch:#10b981"></span>Speed</button>
+            <button type="button" class="legend-chip active" data-channel="boost" aria-pressed="true"><span class="swatch" style="--swatch:#f59e0b"></span>Boost</button>
+            <button type="button" class="legend-chip active" data-channel="throttle" aria-pressed="true"><span class="swatch" style="--swatch:#ec4899"></span>Throttle %</button>
+            <button type="button" class="legend-chip active" data-channel="coolant" aria-pressed="true"><span class="swatch" style="--swatch:#ef4444"></span>Coolant °C</button>
+            <button type="button" class="legend-chip active" data-channel="egt" aria-pressed="true"><span class="swatch" style="--swatch:#a78bfa"></span>EGT / 10</button>
+          </div>
+
+          <div class="chart-canvas-container">
+            <canvas id="telemetry-chart-canvas" width="900" height="230" aria-label="Live telemetry waveform plot"></canvas>
+          </div>
+        </article>
+
+        <!-- Vehicle Identity & ECU Specifications (Collapsible Disclosure) -->
+        <details class="card span-full vehicle-specs-card" open>
+          <summary class="disclosure-head">
+            <span class="disclosure-title">Vehicle Identity &amp; ECU Specifications</span>
+            <span class="disclosure-right">
+              <span id="display-vehicle-reg" class="plate-badge">--</span>
+              <span id="vehicle-detected-badge" class="pill pill-neutral">Offline</span>
+            </span>
+          </summary>
+
+          <div class="specs-body">
+            <div class="specs-toolbar">
+              <span class="muted text-xs">VIN decoded locally — nothing leaves your device.</span>
+              <button id="btn-edit-vehicle-reg" type="button" class="btn btn-xs btn-secondary">Edit Plate / VIN</button>
+            </div>
+            <div class="specs-grid">
+              <div class="spec-box"><span class="spec-label">Model &amp; Chassis</span><strong class="spec-val highlight" id="info-vehicle-model">--</strong></div>
+              <div class="spec-box"><span class="spec-label">VIN (Chassis ID)</span><strong class="spec-val mono" id="info-vehicle-vin">--</strong></div>
+              <div class="spec-box"><span class="spec-label">Chassis Serial</span><strong class="spec-val mono" id="info-vehicle-serial">--</strong></div>
+              <div class="spec-box"><span class="spec-label">Assembly Plant</span><strong class="spec-val" id="info-vehicle-plant">--</strong></div>
+              <div class="spec-box"><span class="spec-label">ECU Spare Part</span><strong class="spec-val mono" id="info-ecu-part">--</strong></div>
+              <div class="spec-box"><span class="spec-label">ECU Hardware</span><strong class="spec-val mono" id="info-ecu-hw">--</strong></div>
+              <div class="spec-box"><span class="spec-label">Software Rev</span><strong class="spec-val mono" id="info-ecu-sw">--</strong></div>
+              <div class="spec-box"><span class="spec-label">ECU Serial</span><strong class="spec-val mono" id="info-ecu-serial">--</strong></div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: FAULT CODES — AUTO-SCAN + CLEAN-ROOM 1,646+ CODE LIBRARY     -->
+    <!-- =================================================================== -->
+    <section id="tab-dtcs" class="tab-content" role="tabpanel" aria-label="Fault Codes and Code Reference">
+
+      <!-- Mode Switcher: Vehicle Auto-Scan vs Offline Clean-Room Code Library -->
+      <div class="segmented-bar" role="tablist" aria-label="Fault codes view mode">
+        <button type="button" id="btn-dtc-mode-scan" class="seg-btn active" data-dtc-view="scan" aria-selected="true">Vehicle Auto-Scan</button>
+        <button type="button" id="btn-dtc-mode-explorer" class="seg-btn" data-dtc-view="explorer" aria-selected="false">
+          Code Library &amp; Decoder
+          <span id="explorer-total-pill" class="seg-badge">1,646</span>
         </button>
+      </div>
 
-        <div id="odometer-results-box" style="display:none; margin-top: 0.75rem; background: rgba(15, 23, 42, 0.6); padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.8rem;">
-          <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-            <span style="color:var(--text-muted);">OBD odometer (engine ECU)</span>
-            <strong id="val-obd-odometer" style="font-family:var(--font-mono); color:#38bdf8;">--</strong>
+      <!-- SUB-VIEW A: VEHICLE AUTO-SCAN -->
+      <div id="dtc-view-scan">
+        <div id="dtcs-ble-notice" class="notice-banner notice-info">
+          <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"/></svg>
+          <div class="notice-body">
+            <h2>Offline Demo Scan Available</h2>
+            <p>Connect a BLE adapter for live ECU interrogation, or tap <strong>Full Auto-Scan</strong> to preview a simulated multi-module VAG scan.</p>
           </div>
-          <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-            <span style="color:var(--text-muted);">Dashboard</span>
-            <strong id="val-dash-odometer" style="font-family:var(--font-mono);">--</strong>
+        </div>
+
+        <div id="dtcs-ignition-notice" class="notice-banner notice-warn" style="display:none;">
+          <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></svg>
+          <div class="notice-body">
+            <h2>Vehicle Ignition Is OFF</h2>
+            <p>Interrogating ECUs requires Terminal 15 power. Switch ignition to Position 2 (dash lights ON, engine OFF).</p>
           </div>
-          <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-            <span style="color:var(--text-muted);">Difference</span>
-            <strong id="val-diff-odometer" style="font-family:var(--font-mono);">--</strong>
+          <button id="btn-recheck-ignition-dtcs" type="button" class="btn btn-sm btn-warn">Recheck</button>
+        </div>
+
+        <article class="card" style="margin-bottom: 1rem;">
+          <div class="card-head wrap">
+            <div>
+              <h2 class="card-title">Multi-Module Diagnostic Auto-Scan</h2>
+              <p class="card-subtitle">Interrogates verified CAN modules via UDS (0x19), physical-header OBD-II (Modes 03 / 07 / 0A), and KWP2000 fallback with full 8-bit status &amp; FTB decoding.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-scan-dtcs" type="button" class="btn btn-primary" title="Scan all verified VAG modules">Full Auto-Scan</button>
+              <button id="btn-quick-scan-dtcs" type="button" class="btn btn-secondary" title="Scan Engine, BCM &amp; Airbags">Quick Scan</button>
+              <button id="btn-clear-dtcs" type="button" class="btn btn-danger" disabled title="Connect adapter to clear DTCs">Clear All</button>
+              <button id="btn-export-dtcs" type="button" class="btn btn-secondary" disabled title="Copy diagnostic report">Export Report</button>
+            </div>
           </div>
-          <div id="val-odometer-note" style="color:var(--text-muted); margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.08);"></div>
+
+          <div id="dtc-scan-progress" class="scan-progress" style="display:none;">
+            <div class="scan-progress-head">
+              <span id="dtc-scan-status-text">Initializing CAN Auto-Scan...</span>
+              <span id="dtc-scan-percent" class="mono">0%</span>
+            </div>
+            <div class="meter-track"><div id="dtc-scan-progressbar" class="meter-fill" style="width: 0%;"></div></div>
+          </div>
+
+          <div class="scan-toolbar">
+            <div id="dtc-stats-banner" class="pill-group">
+              <span class="stat-chip"><strong id="dtc-stat-scanned" class="mono">0</strong> Scanned</span>
+              <span class="stat-chip stat-danger"><strong id="dtc-stat-faults" class="mono">0</strong> Faults</span>
+              <span class="stat-chip stat-ok"><strong id="dtc-stat-healthy" class="mono">0</strong> Healthy</span>
+              <span id="dtc-db-count-badge" class="pill pill-info">Clean-Room Dictionary Ready</span>
+            </div>
+
+            <div class="scan-filter-row">
+              <div class="search-field">
+                <svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="search" id="dtc-search-input" class="text-input" placeholder="Filter scan by code, module, symptom..." aria-label="Filter scan results">
+              </div>
+              <label class="checkbox-inline" title="Hide VIN in copied scan reports">
+                <input type="checkbox" id="chk-redact-vin-export">
+                <span>Redact VIN</span>
+              </label>
+              <button id="btn-import-dtc-json" type="button" class="btn btn-xs btn-secondary" title="Import local custom DTC JSON into browser storage">Import JSON</button>
+              <button id="btn-clear-custom-dtcs" type="button" class="btn btn-xs btn-ghost text-danger" style="display:none;">Clear Custom</button>
+              <input type="file" id="input-dtc-json-file" accept=".json,application/json" style="display:none;">
+            </div>
+          </div>
+        </article>
+
+        <div id="dtc-list-container"></div>
+      </div>
+
+      <!-- SUB-VIEW B: CLEAN-ROOM CODE LIBRARY & RAW BYTE DECODER -->
+      <div id="dtc-view-explorer" style="display:none;">
+        <!-- Raw UDS / KWP / Status Byte Live Decoder Workbench -->
+        <article class="card" style="margin-bottom: 1rem;">
+          <div class="card-head wrap">
+            <div>
+              <h2 class="card-title">Live Protocol &amp; Raw Byte Decoder</h2>
+              <p class="card-subtitle">Decode SAE J2012 codes, FTB subtypes, VAG 5-digit &amp; 16384-offset KWP numbers, raw 3-byte UDS hex, and 8-bit ISO 14229 status masks offline.</p>
+            </div>
+          </div>
+
+          <div class="decoder-form-grid">
+            <div class="field-group">
+              <label for="raw-dtc-input">Code or Raw 3-Byte Hex</label>
+              <input type="text" id="raw-dtc-input" class="text-input mono" value="90 4A 15" placeholder="e.g. P0299, B104A-15, 16683, 90 4A 15" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field-group">
+              <label for="raw-status-input">Status Byte (optional hex)</label>
+              <input type="text" id="raw-status-input" class="text-input mono" value="0xAF" placeholder="e.g. 0x2F, 0xAF" maxlength="4" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field-group">
+              <label for="raw-module-select">Module Context</label>
+              <select id="raw-module-select" class="select-box">
+                <option value="0x01">0x01 Engine (ECM)</option>
+                <option value="0x02">0x02 Transmission (TCM)</option>
+                <option value="0x09" selected>0x09 Central Electrics (BCM)</option>
+                <option value="0x03">0x03 ABS / ESP Brakes</option>
+                <option value="0x15">0x15 Airbags (SRS)</option>
+                <option value="0x17">0x17 Instrument Cluster</option>
+                <option value="0x19">0x19 CAN Gateway</option>
+              </select>
+            </div>
+            <div class="field-group field-action">
+              <button id="btn-decode-raw-dtc" type="button" class="btn btn-primary">Decode</button>
+            </div>
+          </div>
+
+          <div class="example-chip-row">
+            <span class="muted text-xs">Examples:</span>
+            <button type="button" class="btn-chip btn-raw-example" data-raw="90 4A 15" data-status="0x2F" data-mod="0x09">90 4A 15 (B104A-15)</button>
+            <button type="button" class="btn-chip btn-raw-example" data-raw="00 3E 2C" data-status="0xAF" data-mod="0x01">00 3E 2C (ODX 15916)</button>
+            <button type="button" class="btn-chip btn-raw-example" data-raw="16683" data-status="0x2F" data-mod="0x01">16683 (KWP→P0299)</button>
+            <button type="button" class="btn-chip btn-raw-example" data-raw="C1 00 87" data-status="0x28" data-mod="0x19">C1 00 87 (U0100-87)</button>
+            <button type="button" class="btn-chip btn-raw-example" data-raw="00 2A 18" data-status="0x28" data-mod="0x02">00 2A 18 (DSG 10776)</button>
+          </div>
+
+          <div id="raw-dtc-decode-output" style="margin-top:0.85rem;"></div>
+        </article>
+
+        <!-- Clean-Room Searchable DTC Catalog -->
+        <article class="card" style="margin-bottom: 1rem;">
+          <div class="card-head wrap">
+            <div>
+              <h2 class="card-title">Offline Clean-Room Reference Catalog</h2>
+              <p class="card-subtitle">Original diagnostic guidance written for vibesODB2 across SAE J2012 (P/C/B/U), hybrid HV, cylinder deactivation, and VAG 5-digit codes.</p>
+            </div>
+          </div>
+
+          <div class="explorer-controls">
+            <div class="search-field flex-1">
+              <svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="explorer-search-input" class="text-input" placeholder="Search 1,646+ codes by number (P0299, 16683, U0100) or symptom (turbo, DPF, misfire, CAN)..." aria-label="Search clean-room DTC database">
+            </div>
+            <select id="explorer-severity-select" class="select-box select-compact" aria-label="Filter by severity">
+              <option value="all">All Severities</option>
+              <option value="danger">Critical Only</option>
+              <option value="warning">Warning Only</option>
+              <option value="info">Advisory Only</option>
+            </select>
+          </div>
+
+          <div id="explorer-family-pills" class="filter-pill-row" role="group" aria-label="Filter by code family">
+            <button type="button" class="filter-pill active" data-family="all" aria-pressed="true">All <span id="fam-count-all" class="mono">0</span></button>
+            <button type="button" class="filter-pill" data-family="P" aria-pressed="false">Powertrain P <span id="fam-count-p" class="mono">0</span></button>
+            <button type="button" class="filter-pill" data-family="C" aria-pressed="false">Chassis C <span id="fam-count-c" class="mono">0</span></button>
+            <button type="button" class="filter-pill" data-family="B" aria-pressed="false">Body B <span id="fam-count-b" class="mono">0</span></button>
+            <button type="button" class="filter-pill" data-family="U" aria-pressed="false">Network U <span id="fam-count-u" class="mono">0</span></button>
+            <button type="button" class="filter-pill" data-family="VAG" aria-pressed="false">VAG 5-Digit <span id="fam-count-vag" class="mono">0</span></button>
+            <button type="button" class="filter-pill" data-family="custom" aria-pressed="false">Custom <span id="fam-count-custom" class="mono">0</span></button>
+          </div>
+
+          <div id="explorer-results-summary" class="muted text-xs mono" style="margin:0.65rem 0;"></div>
+          <div id="explorer-results-list" class="code-ref-list"></div>
+
+          <div class="center-action" style="margin-top:0.85rem;">
+            <button id="btn-explorer-load-more" type="button" class="btn btn-secondary" style="display:none;">Show More</button>
+          </div>
+        </article>
+
+        <!-- Add Custom Local Code & Reference Tables -->
+        <div class="two-col-grid">
+          <details class="card">
+            <summary class="disclosure-head">
+              <span class="disclosure-title">Add Local Custom Fault Code Entry</span>
+            </summary>
+            <form id="form-add-custom-dtc" class="stack-form" style="margin-top:0.85rem;">
+              <div class="two-col-grid">
+                <div class="field-group">
+                  <label for="custom-dtc-code">Code *</label>
+                  <input type="text" id="custom-dtc-code" class="text-input mono" placeholder="e.g. P1999 or 0x02:10776" required>
+                </div>
+                <div class="field-group">
+                  <label for="custom-dtc-severity">Severity</label>
+                  <select id="custom-dtc-severity" class="select-box">
+                    <option value="warning" selected>Warning</option>
+                    <option value="danger">Critical</option>
+                    <option value="info">Advisory</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="custom-dtc-title">Title *</label>
+                <input type="text" id="custom-dtc-title" class="text-input" placeholder="e.g. Auxiliary Cooling Valve Circuit" required>
+              </div>
+              <div class="field-group">
+                <label for="custom-dtc-system">Subsystem</label>
+                <input type="text" id="custom-dtc-system" class="text-input" placeholder="e.g. Cooling &amp; Thermal Management">
+              </div>
+              <div class="field-group">
+                <label for="custom-dtc-meaning">Diagnostic Notes</label>
+                <textarea id="custom-dtc-meaning" class="text-input" rows="2" placeholder="Stored locally in this browser only..."></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary">Save Local Code Entry</button>
+            </form>
+          </details>
+
+          <details class="card">
+            <summary class="disclosure-head">
+              <span class="disclosure-title">ISO 14229-1 FTB &amp; VAG Symptom Reference Tables</span>
+            </summary>
+            <div style="margin-top:0.85rem;">
+              <p class="muted text-xs" style="margin-bottom:0.5rem;">Standardized Failure Type Bytes (3rd byte of 24-bit UDS SAE DTCs):</p>
+              <div class="table-scroll max-h-300">
+                <table class="data-table">
+                  <thead><tr><th scope="col">FTB</th><th scope="col">Subtype Label</th><th scope="col">Meaning</th></tr></thead>
+                  <tbody id="ftb-reference-tbody"></tbody>
+                </table>
+              </div>
+              <p class="muted text-xs" style="margin:0.85rem 0 0.5rem;">VAG KWP2000 Symptom Bytes (lower 7 bits; bit 7 0x80 = intermittent):</p>
+              <div class="table-scroll max-h-240">
+                <table class="data-table">
+                  <thead><tr><th scope="col">Code</th><th scope="col">Symptom</th><th scope="col">Meaning</th></tr></thead>
+                  <tbody id="vag-symptom-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: SCHEMA-DRIVEN FEATURE CODING                                 -->
+    <!-- =================================================================== -->
+    <section id="tab-coding" class="tab-content" role="tabpanel" aria-label="Feature Coding">
+      <div id="coding-ble-notice" class="notice-banner notice-info">
+        <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <div class="notice-body">
+          <h2>Offline Preview Buffer</h2>
+          <p>Showing bundled demo bytes. Connect your adapter and tap <strong>Read Vehicle Long Coding</strong> before making changes.</p>
         </div>
       </div>
 
-      <!-- Card 2: Removed tools notice -->
-      <div class="card" style="border-left: 4px solid #f59e0b;">
-        <div class="card-title">
-          <span>🚧 Service resets, battery registration, parking brake, adaptations</span>
+      <div id="coding-ignition-notice" class="notice-banner notice-warn" style="display:none;">
+        <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <div class="notice-body">
+          <h2>Coding Locked: Vehicle Ignition Is OFF</h2>
+          <p>Switch ignition to Position 2 (dash lights ON, engine OFF) before reading or writing long coding.</p>
         </div>
-        <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">
-          These tools are not offered in this release. They previously wrote to manufacturer-specific identifiers that had not been verified on any vehicle and ran without the safety interlocks used for long coding.
-        </p>
-        <p style="font-size: 0.82rem; color: var(--text-muted);">
-          Each one will return only once its identifiers, routines and preconditions are confirmed on a named vehicle and it runs through the same audited write path as long coding. Details: <code>docs/REMOVED_FEATURES.md</code> in the repository.
-        </p>
+        <button id="btn-recheck-ignition-coding" type="button" class="btn btn-sm btn-warn">Recheck</button>
       </div>
-    </div>
+
+      <article class="card" style="margin-bottom: 1rem;">
+        <div class="card-head wrap">
+          <h2 class="card-title">Target Platform &amp; Control Module</h2>
+          <div class="btn-row">
+            <button id="btn-read-live-coding" type="button" class="btn btn-sm btn-primary">Read Vehicle Long Coding</button>
+            <button id="btn-open-add-custom" type="button" class="btn btn-sm btn-secondary">Add Custom Setting</button>
+            <button id="btn-export-community-schema" type="button" class="btn btn-sm btn-secondary">Export Schema</button>
+          </div>
+        </div>
+        <label for="schema-select" class="visually-hidden">Target vehicle platform and module schema</label>
+        <select id="schema-select" class="select-box"></select>
+      </article>
+
+      <div id="coding-platform-mismatch-banner" class="notice-banner notice-warn" style="display:none;">
+        <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div class="notice-body">
+          <h2>Platform Mismatch</h2>
+          <p id="coding-platform-mismatch-text">Connected vehicle appears to use a different platform schema.</p>
+        </div>
+        <button id="btn-auto-switch-schema" type="button" class="btn btn-sm btn-warn">Switch Platform</button>
+      </div>
+
+      <div class="coding-filter-bar">
+        <div id="feature-filter-tabs" class="filter-pill-row">
+          <button type="button" class="btn-filter-feat filter-pill active" data-filter="all">All (<span id="count-feat-all">0</span>)</button>
+          <button type="button" class="btn-filter-feat filter-pill" data-filter="active">Active (<span id="count-feat-active">0</span>)</button>
+          <button type="button" class="btn-filter-feat filter-pill" data-filter="inactive">Disabled (<span id="count-feat-inactive">0</span>)</button>
+          <button type="button" class="btn-filter-feat filter-pill" data-filter="unsupported" id="btn-filter-unsupported" style="display:none;">Unsupported (<span id="count-feat-unsupported">0</span>)</button>
+        </div>
+        <div class="coding-filter-right">
+          <div class="search-field search-compact">
+            <svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="coding-search-input" class="text-input" placeholder="Search settings..." aria-label="Search coding features">
+          </div>
+          <span id="feature-summary-pill" class="mono text-xs muted"><span id="val-coding-bytes-len">30</span>B Buffer</span>
+        </div>
+      </div>
+
+      <div id="feature-list-container" class="feature-list"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: INTERACTIVE BYTE MATRIX                                      -->
+    <!-- =================================================================== -->
+    <section id="tab-matrix" class="tab-content" role="tabpanel" aria-label="Byte Matrix">
+      <div id="matrix-ble-notice" class="notice-banner notice-info">
+        <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"/></svg>
+        <div class="notice-body">
+          <h2>Adapter Disconnected</h2>
+          <p>Connect your BLE adapter or launch Simulator to read live ECU coding bytes and audit writes.</p>
+        </div>
+      </div>
+
+      <article class="card" style="margin-bottom: 1rem;">
+        <div class="card-head wrap">
+          <div class="head-title-row">
+            <h2 class="card-title">Long Coding Byte Matrix</h2>
+            <span id="selected-byte-index" class="mono pill pill-info">Byte 0 (0x30)</span>
+          </div>
+          <button id="btn-matrix-read-coding" type="button" class="btn btn-sm btn-secondary">Refresh from ECU</button>
+        </div>
+
+        <p class="card-subtitle" style="margin-bottom:0.75rem;">Select any byte to inspect its binary value, schema bit mappings, and individual bit switches. Dots mark bytes with documented schema switches.</p>
+
+        <div id="byte-grid-container" class="byte-grid"></div>
+
+        <div class="bit-inspector-panel">
+          <div class="bit-inspector-head">
+            <span class="mini-label">Bit Inspector (MSB 7 → LSB 0)</span>
+            <span id="selected-byte-binary" class="mono text-xs muted">0b00110000 · Dec 48</span>
+          </div>
+          <div id="bit-switches-container" class="bit-switches"></div>
+          <div id="byte-schema-annotations" class="byte-annotations"></div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-title">Raw Hexadecimal Payload</h2>
+        </div>
+        <label for="raw-hex-input" class="visually-hidden">Raw hexadecimal coding payload</label>
+        <input type="text" id="raw-hex-input" class="hex-input" spellcheck="false" autocomplete="off" readonly>
+        <div class="btn-row align-end" style="margin-top:0.85rem;">
+          <button id="btn-reset-hex" type="button" class="btn btn-secondary" disabled>Reset to Baseline</button>
+          <button id="btn-apply-hex" type="button" class="btn btn-primary" disabled>Audit &amp; Write Hex</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 5: READINESS, FREEZE FRAME & STANDARD OBD-II SERVICE            -->
+    <!-- =================================================================== -->
+    <section id="tab-service" class="tab-content" role="tabpanel" aria-label="Readiness and Service">
+      <div id="service-ble-notice" class="notice-banner notice-info">
+        <svg class="icon notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+        <div class="notice-body">
+          <h2>Standardized SAE J1979 Diagnostics</h2>
+          <p>Connect your adapter or launch Simulator to inspect I/M emissions readiness, Mode 02 freeze frames, Mode 09 calibration IDs, supported PIDs, and OBD odometer.</p>
+        </div>
+      </div>
+
+      <div class="service-grid">
+        <!-- Card 1: I/M Emissions Readiness Monitors -->
+        <article class="card span-full-md">
+          <div class="card-head wrap">
+            <div>
+              <h2 class="card-title">I/M Emissions Readiness (Mode 01 PID 01)</h2>
+              <p class="card-subtitle">Reads MIL state, emission DTC count, petrol/diesel readiness monitors, and distance/warm-ups since last clear.</p>
+            </div>
+            <button id="btn-read-readiness" type="button" class="btn btn-sm btn-primary">Read Readiness</button>
+          </div>
+          <div id="readiness-results-box" class="results-well" style="display:none;"></div>
+        </article>
+
+        <!-- Card 2: Mode 02 Freeze Frame Snapshot -->
+        <article class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2 class="card-title">Freeze Frame Snapshot (Mode 02)</h2>
+              <p class="card-subtitle">Captures the triggering DTC and live engine operating conditions frozen at the instant a fault was stored.</p>
+            </div>
+            <button id="btn-read-freeze-frame" type="button" class="btn btn-sm btn-primary">Read Freeze Frame</button>
+          </div>
+          <div id="freeze-frame-results-box" class="results-well" style="display:none;"></div>
+        </article>
+
+        <!-- Card 3: Standard OBD-II Odometer (PID A6) -->
+        <article class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2 class="card-title">OBD Odometer (SAE J1979 PID A6)</h2>
+              <p class="card-subtitle">Reads the standardized engine ECU odometer PID when supported. No manufacturer-specific DIDs are queried.</p>
+            </div>
+            <button id="btn-toggle-odometer-unit" type="button" class="btn btn-xs btn-secondary">Units: KM</button>
+          </div>
+
+          <div class="field-group" style="margin-bottom:0.75rem;">
+            <label for="input-dash-odometer">Dashboard odometer (optional comparison)</label>
+            <input type="number" id="input-dash-odometer" class="text-input mono" placeholder="e.g. 85400">
+          </div>
+
+          <button id="btn-check-obd-odometer" type="button" class="btn btn-primary btn-full">Read OBD Odometer</button>
+
+          <div id="odometer-results-box" class="results-well" style="display:none;">
+            <div class="kv-list">
+              <div class="kv-row"><span>OBD Odometer (ECM)</span><strong id="val-obd-odometer" class="mono text-accent">--</strong></div>
+              <div class="kv-row"><span>Dashboard</span><strong id="val-dash-odometer" class="mono">--</strong></div>
+              <div class="kv-row"><span>Difference</span><strong id="val-diff-odometer" class="mono">--</strong></div>
+            </div>
+            <p id="val-odometer-note" class="muted-note" style="margin-top:0.5rem;"></p>
+          </div>
+        </article>
+
+        <!-- Card 4: Mode 09 Calibration ID & CVN -->
+        <article class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2 class="card-title">ECU Calibration &amp; CVN (Mode 09)</h2>
+              <p class="card-subtitle">Reads standardized Calibration ID (09 04), Calibration Verification Number (09 06), and ECU Name (09 0A).</p>
+            </div>
+            <button id="btn-read-calibration" type="button" class="btn btn-sm btn-secondary">Read Mode 09</button>
+          </div>
+          <div id="calibration-results-box" class="results-well" style="display:none;"></div>
+        </article>
+
+        <!-- Card 5: Supported Mode 01 PIDs Capability Probe -->
+        <article class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2 class="card-title">Supported Mode 01 PIDs (01 00–A0)</h2>
+              <p class="card-subtitle">Probes standard SAE J1979 bitmasks to enumerate every live sensor PID supported by this engine ECU.</p>
+            </div>
+            <button id="btn-read-supported-pids" type="button" class="btn btn-sm btn-secondary">Probe PIDs</button>
+          </div>
+          <div id="supported-pids-box" class="results-well" style="display:none;"></div>
+        </article>
+
+        <!-- Card 6: Honest Transparency Notice on Excluded Unverified Write Routines -->
+        <details class="card span-full-md notice-border-warn">
+          <summary class="disclosure-head">
+            <span class="disclosure-title">Why service resets, battery registration, EPB &amp; adaptations are excluded</span>
+          </summary>
+          <div style="margin-top:0.75rem;">
+            <p class="muted-note">Earlier alpha builds shipped write routines for service-interval reset, 12V battery registration, electronic parking brake retraction, and one-click adaptations using unverified manufacturer identifiers without safety interlocks. They were intentionally removed.</p>
+            <p class="muted-note" style="margin-top:0.45rem;">Each tool will return only after its exact identifiers, routines, and preconditions are confirmed on a named vehicle and routed through the same audited write path as long coding. See <code>docs/REMOVED_FEATURES.md</code>.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 6: BACKUPS & PRE-WRITE SNAPSHOTS                                -->
+    <!-- =================================================================== -->
+    <section id="tab-backups" class="tab-content" role="tabpanel" aria-label="Backups and Snapshots">
+      <article class="card" style="margin-bottom: 1rem;">
+        <div class="card-head wrap">
+          <div>
+            <h2 class="card-title">Pre-Write Coding Snapshots</h2>
+            <p class="card-subtitle">Captured automatically in browser storage on live reads and before every coding write. Export your JSON regularly—snapshots restore only to the exact VIN and module they came from.</p>
+          </div>
+          <div class="btn-row">
+            <button id="btn-export-backups" type="button" class="btn btn-primary">Export JSON</button>
+            <button id="btn-import-backups" type="button" class="btn btn-secondary">Import JSON</button>
+            <input type="file" id="input-import-backups" accept=".json" style="display:none;">
+          </div>
+        </div>
+      </article>
+
+      <div id="backups-list-container"></div>
+    </section>
   </main>
 
-  <!-- Tab 5: Backups & Snapshots -->
-  <main id="tab-backups" class="tab-content">
-    <div class="card" style="margin-bottom: 1.25rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
-      <div>
-        <h3 style="font-size: 1.05rem; font-weight:700;">Pre-Write Snapshots</h3>
-        <p style="font-size: 0.8rem; color: var(--text-muted);">Saved in this browser's storage before every coding write. Export them: browser storage is not permanent, and a snapshot only restores to the VIN and module it came from.</p>
-      </div>
-      <div style="display:flex; gap:0.5rem;">
-        <button id="btn-export-backups" class="btn btn-primary">Export JSON</button>
-        <button id="btn-import-backups" class="btn btn-secondary">Import JSON</button>
-        <input type="file" id="input-import-backups" accept=".json" style="display:none;" />
-      </div>
-    </div>
+  <!-- =================================================================== -->
+  <!-- NATIVE <dialog> MODALS (Top-layer, accessible, Escape & focus built-in) -->
+  <!-- =================================================================== -->
 
-    <div id="backups-list-container">
-      <!-- Populated dynamically -->
-    </div>
-  </main>
-
-  <!-- Tab 5: Diagnostic Trouble Codes (DTC) -->
-  <main id="tab-dtcs" class="tab-content">
-    <div id="dtcs-ble-notice" class="ble-notice-banner">
-      <span style="font-size: 1.3rem;">⚡</span>
-      <div>
-        <h4 style="font-size: 0.92rem; font-weight: 700;">Bluetooth Disconnected</h4>
-        <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
-          Connect to your OBD-II adapter to perform a multi-module vehicle diagnostic Auto-Scan.
-        </p>
+  <!-- 1. 7-Point Pre-Write Safety Audit Dialog -->
+  <dialog id="modal-safety-audit" class="app-dialog" aria-labelledby="safety-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <svg class="icon text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+        <h1 id="safety-dialog-title">Pre-Write Safety Audit</h1>
       </div>
-    </div>
 
-    <!-- Diagnostic Hub Ignition OFF Banner -->
-    <div id="dtcs-ignition-notice" class="ble-notice-banner" style="display:none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); margin-bottom: 1.25rem;">
-      <span style="font-size: 1.5rem;">🔑</span>
-      <div style="flex:1;">
-        <h4 style="font-size: 0.95rem; font-weight: 700; color: #fbbf24; margin:0;">Vehicle Ignition is OFF</h4>
-        <p style="font-size: 0.8rem; color: #cbd5e1; margin-top: 3px;">
-          Interrogating controllers requires active Terminal 15 power. Turn vehicle ignition key to Position 2 (dash lights ON, engine OFF) to communicate with installed ECUs.
-        </p>
-      </div>
-      <button id="btn-recheck-ignition-dtcs" type="button" class="btn" style="font-size:0.75rem; padding:5px 12px; background:#fbbf24; color:#000; font-weight:700; border:none; border-radius:6px; cursor:pointer;">🔄 Check Ignition</button>
-    </div>
+      <p class="dialog-lead">Before anything is transmitted, vibesODB2 enforces every guardrail below. If any check fails, the write is refused.</p>
 
-    <!-- Diagnostic Hub Header & Controls -->
-    <div class="card" style="margin-bottom: 1.25rem;">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
-        <div>
-          <div style="display:flex; align-items:center; gap:0.5rem;">
-            <span style="font-size:1.3rem;">🔍</span>
-            <h3 style="font-size: 1.15rem; font-weight:700; margin:0;">Vehicle Diagnostic Hub & Auto-Scan</h3>
+      <ul class="audit-checklist">
+        <li class="check-item">
+          <span class="check-badge check-ok" id="check-rpm-icon">OK</span>
+          <div class="check-text">
+            <strong>Engine Running Interlock (PID 010C)</strong>
+            <p id="check-rpm-desc">Engine Speed = 0 RPM (Ignition ON, Engine OFF).</p>
           </div>
-          <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px;">
-            Scan installed ECUs across UDS, OBD-II, and KWP2000 with Failure Type Byte decoding and offline reference guidance. Reference notes are general guidance, not a diagnosis of a specific vehicle.
-          </p>
-        </div>
-        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-          <button id="btn-scan-dtcs" class="btn btn-primary" style="font-weight:600; display:flex; align-items:center; gap:0.4rem;" disabled title="Connect Bluetooth to scan DTCs">
-            <span>🚀</span> <span>Full Auto-Scan</span>
-          </button>
-          <button id="btn-quick-scan-dtcs" class="btn btn-secondary" style="font-weight:600; display:flex; align-items:center; gap:0.4rem;" disabled title="Scan Engine, BCM & Airbags">
-            <span>⚡</span> <span>Quick Scan</span>
-          </button>
-          <button id="btn-clear-dtcs" class="btn btn-danger" style="font-weight:600; display:flex; align-items:center; gap:0.4rem;" disabled title="Connect Bluetooth to clear DTCs">
-            <span>🗑️</span> <span>Clear All</span>
-          </button>
-          <button id="btn-export-dtcs" class="btn btn-secondary" style="font-weight:600; display:flex; align-items:center; gap:0.4rem;" disabled title="Copy diagnostic scan report">
-            <span>📋</span> <span>Export Report</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Live Scan Progress Bar (Active during scan) -->
-      <div id="dtc-scan-progress" style="display:none; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 1rem;">
-        <div style="display:flex; justify-content:space-between; font-size:0.82rem; font-weight:600; margin-bottom:0.4rem;">
-          <span id="dtc-scan-status-text" style="color:var(--primary);">Initializing CAN Auto-Scan...</span>
-          <span id="dtc-scan-percent" style="color:var(--text-muted);">0%</span>
-        </div>
-        <div style="height: 6px; width: 100%; background: var(--bg-main); border-radius: 3px; overflow: hidden;">
-          <div id="dtc-scan-progressbar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #60a5fa); transition: width 0.2s ease;"></div>
-        </div>
-      </div>
-
-      <!-- Stats Banner & Search Filter -->
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; border-top: 1px solid var(--border-color); padding-top: 1rem;">
-        <div id="dtc-stats-banner" style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center; font-size:0.8rem;">
-          <div style="background:var(--bg-main); padding:4px 10px; border-radius:15px; border:1px solid var(--border-color);">
-            📦 <strong id="dtc-stat-scanned">0</strong> Modules Scanned
+        </li>
+        <li class="check-item">
+          <span class="check-badge check-ok">OK</span>
+          <div class="check-text">
+            <strong>Module Blacklist Enforcement</strong>
+            <p>ABS/ESP (0x03), Airbag (0x15), and Power Steering (0x44) are permanently blocked.</p>
           </div>
-          <div style="background:var(--bg-main); padding:4px 10px; border-radius:15px; border:1px solid var(--border-color);">
-            ⚠️ <strong id="dtc-stat-faults" style="color:var(--danger);">0</strong> Faults Detected
+        </li>
+        <li class="check-item">
+          <span class="check-badge check-ok">OK</span>
+          <div class="check-text">
+            <strong>Payload Sizing Verification</strong>
+            <p>Payload length must match the live coding read from this ECU byte-for-byte.</p>
           </div>
-          <div style="background:var(--bg-main); padding:4px 10px; border-radius:15px; border:1px solid var(--border-color);">
-            ✅ <strong id="dtc-stat-healthy" style="color:var(--success);">0</strong> Healthy Modules
+        </li>
+        <li class="check-item">
+          <span class="check-badge check-ok">OK</span>
+          <div class="check-text">
+            <strong>All-Zero Coding Refused</strong>
+            <p>Adaptation-only or unparameterized modules returning all-zero coding (0x0600 = 00...00) are never written.</p>
           </div>
-          <div id="dtc-db-count-badge" style="background:rgba(59,130,246,0.1); color:#60a5fa; padding:4px 10px; border-radius:15px; border:1px solid rgba(59,130,246,0.28); font-size:0.76rem; font-weight:600;">
-            📚 Offline Dictionary Ready
+        </li>
+        <li class="check-item">
+          <span class="check-badge check-ok">OK</span>
+          <div class="check-text">
+            <strong>Pre-Write Snapshot</strong>
+            <p>Current coding is saved locally before writing. Export your backups: browser storage is not permanent.</p>
           </div>
-          <button id="btn-import-dtc-json" type="button" class="btn btn-secondary" style="padding:3px 9px; font-size:0.74rem; font-weight:600;" title="Load your own local JSON code dictionary into this browser (stored offline only)">
-            📂 Import Custom Codes
-          </button>
-          <button id="btn-clear-custom-dtcs" type="button" class="btn btn-secondary" style="display:none; padding:3px 9px; font-size:0.74rem; font-weight:600; color:#f87171;" title="Remove locally imported custom DTC entries">
-            ✕ Clear Custom
-          </button>
-          <input type="file" id="input-dtc-json-file" accept=".json,application/json" style="display:none;">
-        </div>
-        <div style="flex:1; min-width:240px; max-width:400px;">
-          <input type="text" id="dtc-search-input" placeholder="🔍 Filter by code, module, symptom, or keyword..." 
-                 style="width:100%; padding:6px 12px; font-size:0.82rem; background:var(--bg-main); border:1px solid var(--border-color); border-radius:6px; color:var(--text-main);">
-        </div>
-      </div>
-    </div>
+        </li>
+        <li class="check-item">
+          <span class="check-badge check-ok">OK</span>
+          <div class="check-text">
+            <strong>Post-Write Verification &amp; Restore</strong>
+            <p>ECU must acknowledge <code>6E &lt;DID&gt;</code> and read-back must match. On mismatch, the baseline is re-written once; negative responses change nothing.</p>
+          </div>
+        </li>
+        <li class="check-item">
+          <span class="check-badge check-ok">OK</span>
+          <div class="check-text">
+            <strong>Live Baseline Required</strong>
+            <p>Writes require a live baseline read from this vehicle in the current session.</p>
+          </div>
+        </li>
+      </ul>
 
-    <!-- Diagnostic Results (Populated with Module Cards & Faults) -->
-    <div id="dtc-list-container">
-      <!-- Populated dynamically -->
-    </div>
-  </main>
-
-  <!-- 5-Point Safety Pipeline Audit Modal -->
-  <div id="modal-safety-audit" class="modal-overlay">
-    <div class="modal-box">
-      <div class="modal-title">
-        <span>🛡️</span>
-        <span>Pre-Write Safety Audit</span>
-      </div>
-      
-      <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">
-        Before anything is written, vibesODB2 checks the following. If any check fails the write is refused and the reason is shown.
-      </p>
-
-      <div class="check-item">
-        <div class="check-icon" id="check-rpm-icon">✅</div>
-        <div class="check-text">
-          <h5>Engine Running Interlock (PID 010C)</h5>
-          <p id="check-rpm-desc">Engine Speed = 0 RPM (Ignition ON, Engine OFF).</p>
-        </div>
-      </div>
-
-      <div class="check-item">
-        <div class="check-icon">🛡️</div>
-        <div class="check-text">
-          <h5>Module Blacklist Enforcement</h5>
-          <p>Critical braking (ABS/ESP 0x03), Airbag (0x15), and Power Steering (0x44) are strictly blocked.</p>
-        </div>
-      </div>
-
-      <div class="check-item">
-        <div class="check-icon">📏</div>
-        <div class="check-text">
-          <h5>Payload Sizing Verification</h5>
-          <p>Writing exact byte count required by ECU schema specification.</p>
-        </div>
-      </div>
-
-      <div class="check-item">
-        <div class="check-icon">0️⃣</div>
-        <div class="check-text">
-          <h5>All-Zero Coding Refused</h5>
-          <p>If the module's Long Coding read back as all zeros, nothing is written. Such modules keep their settings in Adaptation channels (or have never been set up), so the bit positions don't apply.</p>
-        </div>
-      </div>
-
-      <div class="check-item">
-        <div class="check-icon">💾</div>
-        <div class="check-text">
-          <h5>Pre-Write Snapshot</h5>
-          <p>The current coding is saved to this browser's local storage before writing. Local storage can be cleared by the browser: export your backups.</p>
-        </div>
-      </div>
-
-      <div class="check-item">
-        <div class="check-icon">🔎</div>
-        <div class="check-text">
-          <h5>Post-Write Verification</h5>
-          <p>After the ECU acknowledges the write, the coding is read back and compared. If it differs, the saved baseline is written back once. A rejected write (negative response) changes nothing and is reported as failed.</p>
-        </div>
-      </div>
-      <div class="check-item">
-        <div class="check-icon">🧾</div>
-        <div class="check-text">
-          <h5>Live Baseline Required</h5>
-          <p>Writes are only allowed after the current coding has been read from this vehicle in this session.</p>
-        </div>
-      </div>
-
-      <!-- Detailed Byte Diffs -->
-      <div style="margin-top: 1rem;">
-        <h5 style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.4rem;">PLANNED BYTE CHANGES:</h5>
+      <div class="diff-box">
+        <span class="mini-label">Planned Byte Changes</span>
         <div id="modal-diff-summary"></div>
       </div>
 
-      <div class="modal-actions">
-        <button id="btn-modal-cancel" class="btn btn-secondary">Abort</button>
-        <button id="btn-modal-confirm" class="btn btn-primary">Confirm & Write to ECU</button>
+      <div class="dialog-actions">
+        <button id="btn-modal-cancel" type="button" class="btn btn-secondary" autofocus>Abort</button>
+        <button id="btn-modal-confirm" type="button" class="btn btn-primary">Confirm &amp; Write to ECU</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Web Bluetooth / Linux Setup Help Modal -->
-  <div id="modal-ble-help" class="modal-overlay">
-    <div class="modal-box" style="max-width: 480px;">
-      <div class="modal-title">
-        <span style="font-size: 1.4rem;">🐧</span>
-        <div>
-          <h3>Web Bluetooth on Linux</h3>
-          <p id="ble-help-subtitle" style="font-size: 0.8rem; color: var(--text-muted);">Enable experimental features in Google Chrome</p>
-        </div>
+  <!-- 2. Feature Toggle Confirmation Dialog -->
+  <dialog id="modal-feature-confirm" class="app-dialog dialog-sm" aria-labelledby="feat-confirm-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <svg class="icon text-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <h1 id="feat-confirm-title">Confirm Feature Change</h1>
       </div>
 
-      <div style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 1rem;">
-        <p style="margin-bottom: 0.75rem;">On Linux desktop, Chrome requires Web Bluetooth to be enabled via experimental flags:</p>
-
-        <div style="background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.75rem; margin-bottom: 0.75rem;">
-          <strong style="color: var(--text-main); display: block; margin-bottom: 0.3rem;">Option 1: Enable via Chrome Flags (Recommended)</strong>
-          <ol style="margin-left: 1.2rem; margin-bottom: 0.5rem; font-size: 0.82rem;">
-            <li>Copy and open this URL in a new Chrome tab:</li>
-            <div style="display: flex; gap: 0.4rem; margin: 0.3rem 0;">
-              <input type="text" id="chrome-flag-input" readonly value="chrome://flags/#enable-experimental-web-platform-features" class="hex-input" style="flex: 1; font-size: 0.75rem; padding: 0.3rem;">
-              <button type="button" class="btn btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="navigator.clipboard.writeText('chrome://flags/#enable-experimental-web-platform-features'); alert('Copied flag URL to clipboard!');">Copy</button>
-            </div>
-            <li>Set <strong>"Experimental Web Platform features"</strong> to <strong>Enabled</strong>.</li>
-            <li>Click <strong>Relaunch</strong> at the bottom of Chrome.</li>
-          </ol>
-        </div>
-
-        <div style="background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.75rem;">
-          <strong style="color: var(--text-main); display: block; margin-bottom: 0.3rem;">Option 2: Launch via Terminal</strong>
-          <div style="display: flex; gap: 0.4rem; margin-top: 0.3rem;">
-            <input type="text" id="chrome-cli-input" readonly value="google-chrome --enable-experimental-web-platform-features https://orviwan.github.io/vibesODB2/" class="hex-input" style="flex: 1; font-size: 0.72rem; padding: 0.3rem;">
-            <button type="button" class="btn btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="navigator.clipboard.writeText('google-chrome --enable-experimental-web-platform-features https://orviwan.github.io/vibesODB2/'); alert('Copied command to clipboard!');">Copy</button>
-          </div>
-        </div>
+      <p id="confirm-feat-name" class="confirm-feat-heading"></p>
+      <div class="kv-list well-box">
+        <div class="kv-row"><span>Current State</span><strong id="confirm-feat-orig">--</strong></div>
+        <div class="kv-row"><span>Target State</span><strong id="confirm-feat-new">--</strong></div>
+        <div class="kv-row"><span>Module &amp; Bit</span><span id="confirm-feat-loc" class="mono text-accent">--</span></div>
       </div>
 
-      <div class="modal-actions">
-        <button id="btn-close-ble-help" class="btn btn-primary" style="width: 100%;">Got It</button>
+      <div id="confirm-feat-prereq-box" class="callout callout-warn" style="display:none;">
+        <strong>Hardware Requirement</strong>
+        <span id="confirm-feat-prereq-text"></span>
+      </div>
+      <div id="confirm-feat-verify-box" class="callout callout-neutral">
+        <span id="confirm-feat-verify-text"></span>
+      </div>
+      <div id="confirm-feat-regulatory-box" class="callout callout-danger" style="display:none;">
+        <strong>Road-Legal Check Required</strong>
+        <span id="confirm-feat-regulatory-text"></span>
+      </div>
+
+      <div class="dialog-actions">
+        <button id="btn-feat-confirm-cancel" type="button" class="btn btn-secondary" autofocus>Cancel</button>
+        <button id="btn-feat-confirm-proceed" type="button" class="btn btn-primary">Proceed to Safety Audit</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Feature Toggle Confirmation Modal -->
-  <div id="modal-feature-confirm" class="modal-overlay">
-    <div class="modal-box" style="max-width: 440px;">
-      <div class="modal-title">
-        <span style="font-size: 1.3rem;">⚠️</span>
-        <h3 style="font-size: 1.05rem;">Confirm Feature Modification</h3>
+  <!-- 3. Add Custom Feature Dialog -->
+  <dialog id="modal-add-custom-feature" class="app-dialog dialog-sm" closedby="any" aria-labelledby="custom-feat-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="custom-feat-title">Add Custom Bit Setting</h1>
       </div>
-      <div style="margin: 1rem 0; font-size: 0.88rem; line-height: 1.5;">
-        <p id="confirm-feat-name" style="font-weight: 700; color: var(--text-main); margin-bottom: 0.75rem; font-size: 0.95rem;"></p>
-        <div style="background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.75rem; font-size: 0.82rem;">
-          <div style="display:flex; justify-content:space-between; margin-bottom: 0.5rem;">
-            <span style="color: var(--text-muted);">Original Factory State:</span>
-            <strong id="confirm-feat-orig" style="color: #94a3b8;"></strong>
-          </div>
-          <div style="display:flex; justify-content:space-between; margin-bottom: 0.5rem;">
-            <span style="color: var(--text-muted);">New Target State:</span>
-            <strong id="confirm-feat-new" style="color: var(--success);"></strong>
-          </div>
-          <div style="display:flex; justify-content:space-between;">
-            <span style="color: var(--text-muted);">Target Module & Bit:</span>
-            <span id="confirm-feat-loc" style="font-family: var(--font-mono); color: var(--primary-light);"></span>
-          </div>
-        </div>
-        <div id="confirm-feat-prereq-box" style="display:none; margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:6px; background:rgba(234, 179, 8, 0.15); border:1px solid rgba(234, 179, 8, 0.35); font-size:0.78rem; color:#facc15;">
-          <strong>⚙️ Hardware Requirement:</strong>
-          <span id="confirm-feat-prereq-text" style="display:block; margin-top:2px; color:#fde047;"></span>
-        </div>
-        <div id="confirm-feat-verify-box" style="margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:6px; background:rgba(148, 163, 184, 0.12); border:1px solid rgba(148, 163, 184, 0.3); font-size:0.78rem; color:#cbd5e1;">
-          <span id="confirm-feat-verify-text"></span>
-        </div>
-        <div id="confirm-feat-regulatory-box" style="display:none; margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:6px; background:rgba(239, 68, 68, 0.12); border:1px solid rgba(239, 68, 68, 0.35); font-size:0.78rem; color:#fca5a5;">
-          <strong>⚖️ Road-legal check:</strong>
-          <span id="confirm-feat-regulatory-text" style="display:block; margin-top:2px;"></span>
-        </div>
-      </div>
-      <div class="modal-actions">
-        <button id="btn-feat-confirm-cancel" class="btn btn-secondary">Cancel</button>
-        <button id="btn-feat-confirm-proceed" class="btn btn-primary">Proceed to Safety Audit</button>
-      </div>
-    </div>
-  </div>
+      <p class="dialog-lead">Map a documented byte/bit coordinate for the active module schema (saved locally in this browser).</p>
 
-  <!-- Add Custom Setting Modal -->
-  <div id="modal-add-custom-feature" class="modal-overlay">
-    <div class="modal-box" style="max-width: 480px;">
-      <div class="modal-title">
-        <span style="font-size: 1.3rem;">➕</span>
-        <h3 style="font-size: 1.05rem;">Add Custom Feature Setting</h3>
-      </div>
-      
-      <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0.5rem 0 1rem 0;">
-        Map a newly discovered bit coordinate on your vehicle to create a custom toggle switch:
-      </p>
-
-      <form id="form-add-custom-feature">
-        <div style="margin-bottom: 0.75rem;">
-          <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">Feature Name *</label>
-          <input type="text" id="custom-feat-name" class="select-box" style="width:100%; box-sizing:border-box;" placeholder="e.g. Acoustic Alarm Chirp on Unlock" required />
+      <form id="form-add-custom-feature" class="stack-form">
+        <div class="field-group">
+          <label for="custom-feat-name">Feature Name *</label>
+          <input type="text" id="custom-feat-name" class="text-input" placeholder="e.g. Comfort Turn Signals" required>
         </div>
-
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem; margin-bottom: 0.75rem;">
-          <div>
-            <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">Byte Index (0–29) *</label>
-            <input type="number" id="custom-feat-byte" class="select-box" style="width:100%; box-sizing:border-box;" min="0" max="29" value="0" required />
+        <div class="two-col-grid">
+          <div class="field-group">
+            <label for="custom-feat-byte">Byte Index (0–29) *</label>
+            <input type="number" id="custom-feat-byte" class="text-input mono" min="0" max="29" value="0" required>
           </div>
-          <div>
-            <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">Bit Index (0–7) *</label>
-            <input type="number" id="custom-feat-bit" class="select-box" style="width:100%; box-sizing:border-box;" min="0" max="7" value="0" required />
+          <div class="field-group">
+            <label for="custom-feat-bit">Bit Index (0–7) *</label>
+            <input type="number" id="custom-feat-bit" class="text-input mono" min="0" max="7" value="0" required>
           </div>
         </div>
-
-        <div style="margin-bottom: 0.75rem;">
-          <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">Category</label>
-          <input type="text" id="custom-feat-category" class="select-box" style="width:100%; box-sizing:border-box;" placeholder="e.g. Central Locking, Lighting, Convenience" value="Custom Settings" />
+        <div class="field-group">
+          <label for="custom-feat-category">Category</label>
+          <input type="text" id="custom-feat-category" class="text-input" value="Custom Settings">
         </div>
-
-        <div style="margin-bottom: 1.25rem;">
-          <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">Description / Notes</label>
-          <textarea id="custom-feat-desc" class="select-box" style="width:100%; height:60px; box-sizing:border-box; resize:none;" placeholder="Brief notes on what this bit activates..."></textarea>
+        <div class="field-group">
+          <label for="custom-feat-desc">Description</label>
+          <textarea id="custom-feat-desc" class="text-input" rows="2" placeholder="Explain what this bit controls in your own words..."></textarea>
         </div>
-
-        <div class="modal-actions">
+        <div class="dialog-actions">
           <button type="button" id="btn-cancel-custom-feat" class="btn btn-secondary">Cancel</button>
           <button type="submit" class="btn btn-primary">Save Setting</button>
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Vehicle Connection & Data Loading Overlay Modal -->
-  <div id="modal-vehicle-loading" class="modal-overlay">
-    <div class="modal-box" style="max-width: 440px; text-align: center; padding: 2rem 1.5rem;">
-      <div style="width: 50px; height: 50px; border: 4px solid rgba(56, 189, 248, 0.2); border-top-color: #38bdf8; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 1.25rem;"></div>
-      <h3 id="loading-vehicle-title" style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.35rem; color: #f8fafc;">Connecting to Vehicle...</h3>
-      <p id="loading-vehicle-step" style="font-size: 0.82rem; color: #94a3b8; margin-bottom: 1.25rem;">Establishing Bluetooth connection and interrogating ECUs...</p>
-      
-      <div style="background: rgba(0, 0, 0, 0.35); border-radius: 8px; padding: 0.85rem; text-align: left; font-size: 0.8rem; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;">
-        <div id="step-ble" style="display: flex; align-items: center; gap: 8px; color: #38bdf8;">
-          <span id="icon-step-ble">⏳</span> <span>1. Bluetooth GATT Handshake</span>
-        </div>
-        <div id="step-vin" style="display: flex; align-items: center; gap: 8px; color: #64748b;">
-          <span id="icon-step-vin">⚪</span> <span>2. Detect Vehicle VIN & Platform</span>
-        </div>
-        <div id="step-specs" style="display: flex; align-items: center; gap: 8px; color: #64748b;">
-          <span id="icon-step-specs">⚪</span> <span>3. Interrogate ECU Specifications</span>
-        </div>
-        <div id="step-coding" style="display: flex; align-items: center; gap: 8px; color: #64748b;">
-          <span id="icon-step-coding">⚪</span> <span>4. Read Central Electrics Coding (BCM 0x09)</span>
-        </div>
+  <!-- 4. Virtual Vehicle Simulator Dialog -->
+  <dialog id="modal-simulator" class="app-dialog dialog-sm" closedby="any" aria-labelledby="sim-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <svg class="icon text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+        <h1 id="sim-dialog-title">Virtual VAG Vehicle Simulator</h1>
       </div>
-    </div>
-  </div>
+      <p class="dialog-lead">Emulates a real ISO 15765-4 CAN bus and ELM327-compatible BLE adapter. Unknown headers receive no reply.</p>
 
-  <!-- Edit Vehicle Registration / License Plate Modal -->
-  <div id="modal-edit-reg" class="modal-overlay">
-    <div class="modal-box" style="max-width: 440px;">
-      <div class="modal-title">
-        <span style="font-size: 1.3rem;">🚗</span>
-        <h3 style="font-size: 1.05rem;">Vehicle License Plate &amp; Identity</h3>
-      </div>
-      <p id="modal-reg-desc" style="font-size: 0.82rem; color: var(--text-muted); margin: 0.5rem 0 1rem 0;">
-        Assign a registration number (e.g. <strong style="color:#fbbf24;">AB12 CDE</strong>) to identify this vehicle and organize backups.
-      </p>
-      <form id="form-edit-reg">
-        <div style="margin-bottom: 1rem;">
-          <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">License Plate / Registration *</label>
-          <input type="text" id="input-vehicle-reg" class="select-box" style="width:100%; box-sizing:border-box; text-transform:uppercase; font-family:var(--font-mono); font-size:1.15rem; font-weight:800; letter-spacing:1.5px; background:rgba(251,191,36,0.1); border-color:rgba(251,191,36,0.4);" placeholder="e.g. AB12 CDE" required maxlength="12" />
+      <form id="form-simulator" class="stack-form">
+        <div class="field-group">
+          <label for="sim-profile-select">Vehicle Profile</label>
+          <select id="sim-profile-select" class="select-box">
+            <option value="transporter_t5">VW Transporter T5 (2007 2.5 TDI — KWP2000)</option>
+            <option value="transporter_t51" selected>VW Transporter T5.1 (2012 2.0 TDI — PQ25 UDS)</option>
+            <option value="golf_mqb">VW Golf Mk7 (2017 2.0 TDI — MQB UDS)</option>
+            <option value="golf_mqb_odx">VW Golf Mk7.5 (2019 1.6 TDI — ODX + Adaptation-Only BCM)</option>
+          </select>
         </div>
-        <div style="margin-bottom: 1.25rem;">
-          <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin-bottom:4px;">
-            Vehicle VIN / Chassis ID
-            <span id="modal-reg-vin-status" style="font-size:0.75rem; color:#38bdf8; font-weight:normal; margin-left:4px;"></span>
-          </label>
-          <input type="text" id="input-vehicle-vin" class="select-box" style="width:100%; box-sizing:border-box; text-transform:uppercase; font-family:var(--font-mono); font-size:0.92rem; font-weight:600; letter-spacing:1px;" placeholder="17-character VIN, e.g. WV1ZZZ7HZ7H000001" maxlength="17" />
-          <span style="font-size:0.72rem; color:var(--text-muted); margin-top:3px; display:block;">Enter 17-digit VIN to unlock automatic chassis platform &amp; factory specs decoding.</span>
-        </div>
-        <div class="modal-actions">
-          <button type="button" id="btn-cancel-edit-reg" class="btn btn-secondary">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Vehicle Details</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Virtual Vehicle Simulator Modal -->
-  <div id="modal-simulator" class="modal-overlay">
-    <div class="modal-box" style="max-width: 480px;">
-      <div class="modal-title">
-        <span style="font-size: 1.4rem;">🎮</span>
-        <h3 style="font-size: 1.15rem;">Virtual VAG Vehicle Simulator</h3>
-      </div>
-      <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0.5rem 0 1rem 0;">
-        Connect to a virtual multi-module VAG vehicle to test diagnostics, long coding, telemetry, and service tools without physical OBD-II hardware.
-      </p>
-      
-      <form id="form-simulator">
-        <div style="margin-bottom: 1rem;">
-          <label style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-bottom: 4px;">Vehicle Profile</label>
-          <select id="sim-profile-select" class="select-box" style="width: 100%; box-sizing: border-box;">
-            <option value="transporter_t5">VW Transporter T5 (2007 2.5 TDI - KWP2000 TP2.0)</option>
-            <option value="transporter_t51" selected>VW Transporter T5.1 (2012 2.0 TDI - UDS ISO 14229)</option>
-            <option value="golf_mqb">VW Golf Mk7 (2017 2.0 TDI - MQB Platform)</option>
+        <div class="field-group">
+          <label for="sim-engine-state">Initial Ignition &amp; Engine State</label>
+          <select id="sim-engine-state" class="select-box">
+            <option value="off" selected>Ignition ON / Engine OFF (Coding Ready)</option>
+            <option value="running">Engine Running (Live Telemetry &amp; Interlock Test)</option>
           </select>
         </div>
 
-        <div style="margin-bottom: 1.25rem;">
-          <label style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-bottom: 4px;">Initial Engine State</label>
-          <select id="sim-engine-state" class="select-box" style="width: 100%; box-sizing: border-box;">
-            <option value="off" selected>Ignition ON / Engine OFF (Required for Coding)</option>
-            <option value="running">Engine Running (Live Telemetry / Interlock Test)</option>
-          </select>
-        </div>
-
-        <div id="sim-active-controls" style="display: none; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 8px; padding: 0.85rem; margin-bottom: 1.25rem;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <span style="font-size: 0.85rem; font-weight: 700; color: #38bdf8;">Status: Connected</span>
-            <button type="button" id="btn-sim-toggle-engine" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.75rem;">Toggle Engine</button>
-          </div>
-          <div style="font-size: 0.78rem; color: #cbd5e1;">
-            Active Profile: <strong id="sim-active-profile-name">Transporter T5.1</strong>
+        <div id="sim-active-controls" class="callout callout-info" style="display:none;">
+          <div class="kv-row">
+            <span>Active: <strong id="sim-active-profile-name">Transporter T5.1</strong></span>
+            <button type="button" id="btn-sim-toggle-engine" class="btn btn-xs btn-secondary">Toggle Engine</button>
           </div>
         </div>
 
-        <div class="modal-actions">
+        <div class="dialog-actions">
           <button type="button" id="btn-close-sim" class="btn btn-secondary">Close</button>
-          <button type="button" id="btn-disconnect-sim" class="btn btn-danger" style="display: none;">Disconnect Simulator</button>
+          <button type="button" id="btn-disconnect-sim" class="btn btn-danger" style="display:none;">Disconnect</button>
           <button type="submit" id="btn-start-sim" class="btn btn-primary">Connect Virtual Vehicle</button>
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Toast Notification Banner -->
-  <div id="toast-banner" style="display:none; position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#0f172a; border:1px solid #0284c7; color:#38bdf8; padding:10px 18px; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.5); z-index:9999; font-size:0.85rem; font-weight:600; text-align:center; max-width:90%;"></div>
+  <!-- 5. Edit Vehicle Reg & VIN Dialog -->
+  <dialog id="modal-edit-reg" class="app-dialog dialog-sm" closedby="any" aria-labelledby="reg-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="reg-dialog-title">Vehicle Plate &amp; Identity</h1>
+      </div>
+      <p id="modal-reg-desc" class="dialog-lead">Assign a registration tag to organize local coding snapshots by vehicle.</p>
+      <form id="form-edit-reg" class="stack-form">
+        <div class="field-group">
+          <label for="input-vehicle-reg">License Plate / Registration *</label>
+          <input type="text" id="input-vehicle-reg" class="text-input mono plate-input" placeholder="e.g. AB12 CDE" required maxlength="12">
+        </div>
+        <div class="field-group">
+          <label for="input-vehicle-vin">17-Character VIN <span id="modal-reg-vin-status" class="text-accent"></span></label>
+          <input type="text" id="input-vehicle-vin" class="text-input mono" placeholder="e.g. WV1ZZZ7HZ7H000001" maxlength="17">
+        </div>
+        <div class="dialog-actions">
+          <button type="button" id="btn-cancel-edit-reg" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Identity</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
-  <!-- Main ES Module Script -->
-  <!-- First-use acknowledgement (shown before the first Bluetooth connection) -->
-  <div id="modal-acknowledge" class="modal-overlay">
-    <div class="modal-box" style="max-width: 520px;">
-      <div class="modal-title">
-        <span style="font-size: 1.3rem;">⚠️</span>
-        <h3 style="font-size: 1.05rem;">Before you connect to a vehicle</h3>
+  <!-- 6. Vehicle Connection Progress Dialog -->
+  <dialog id="modal-vehicle-loading" class="app-dialog dialog-sm" closedby="none" aria-labelledby="loading-vehicle-title">
+    <div class="dialog-inner center-text">
+      <div class="spinner" aria-hidden="true"></div>
+      <h1 id="loading-vehicle-title">Connecting to Vehicle...</h1>
+      <p id="loading-vehicle-step" class="dialog-lead">Establishing BLE link and interrogating ECUs...</p>
+      <ol class="connect-steps">
+        <li id="step-ble"><span id="icon-step-ble" class="step-dot active"></span> Bluetooth GATT Handshake</li>
+        <li id="step-vin"><span id="icon-step-vin" class="step-dot"></span> Detect Vehicle VIN &amp; Platform</li>
+        <li id="step-specs"><span id="icon-step-specs" class="step-dot"></span> Interrogate ECU Specifications</li>
+        <li id="step-coding"><span id="icon-step-coding" class="step-dot"></span> Read Central Electrics Coding (0x09)</li>
+      </ol>
+    </div>
+  </dialog>
+
+  <!-- 7. Web Bluetooth Setup Help Dialog -->
+  <dialog id="modal-ble-help" class="app-dialog dialog-sm" closedby="any" aria-labelledby="ble-help-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="ble-help-title">Web Bluetooth Setup</h1>
       </div>
-      <div style="font-size: 0.84rem; line-height: 1.55; color: var(--text-main);">
-        <ul style="padding-left: 1.1rem; margin: 0.5rem 0;">
-          <li><strong>Alpha software.</strong> It has not been verified on most listed vehicles. Writing to control units can leave features misconfigured or a module unresponsive.</li>
-          <li><strong>Backups are local.</strong> Snapshots live in this browser only. Export them before writing anything.</li>
-          <li><strong>Lighting and other regulated behaviour.</strong> Some coding options change exterior lighting or safety-related behaviour and may be unlawful on public roads where you are. You are responsible for checking.</li>
-          <li><strong>Fault memory.</strong> Clearing fault codes removes information a mechanic may need and resets emissions readiness monitors.</li>
-          <li><strong>Warranty and insurance</strong> may be affected by modifying vehicle configuration.</li>
-          <li><strong>No warranty, no liability.</strong> This is free open-source software provided as-is (MIT licence). It is not affiliated with any vehicle manufacturer or diagnostic tool vendor.</li>
-        </ul>
-        <label style="display:flex; align-items:flex-start; gap:8px; margin-top:0.75rem; cursor:pointer;">
-          <input type="checkbox" id="ack-checkbox" style="margin-top:3px;">
-          <span>I have read this and accept full responsibility for any changes I make to my vehicle.</span>
-        </label>
+      <p id="ble-help-subtitle" class="dialog-lead">Enable Web Bluetooth in Chrome or Edge to connect to BLE ELM327-compatible adapters.</p>
+      <div class="well-box stack-sm">
+        <strong>Option 1: Chrome Flag (Linux Desktop)</strong>
+        <div class="copy-row">
+          <input type="text" id="chrome-flag-input" readonly value="chrome://flags/#enable-experimental-web-platform-features" class="hex-input" aria-label="Chrome flag URL">
+          <button type="button" id="btn-copy-chrome-flag" class="btn btn-xs btn-secondary">Copy</button>
+        </div>
+        <p class="muted text-xs">Set <strong>Experimental Web Platform features</strong> to Enabled and relaunch Chrome.</p>
       </div>
-      <div class="modal-actions">
-        <button id="btn-ack-cancel" class="btn btn-secondary">Cancel</button>
-        <button id="btn-ack-accept" class="btn btn-primary" disabled>Continue</button>
+      <div class="well-box stack-sm" style="margin-top:0.65rem;">
+        <strong>Option 2: Launch via Terminal</strong>
+        <div class="copy-row">
+          <input type="text" id="chrome-cli-input" readonly value="google-chrome --enable-experimental-web-platform-features https://orviwan.github.io/vibesODB2/" class="hex-input" aria-label="Chrome terminal command">
+          <button type="button" id="btn-copy-chrome-cli" class="btn btn-xs btn-secondary">Copy</button>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button id="btn-close-ble-help" type="button" class="btn btn-primary btn-full">Got It</button>
       </div>
     </div>
-  </div>
+  </dialog>
+
+  <!-- 8. First-Use Safety Acknowledgement Dialog -->
+  <dialog id="modal-acknowledge" class="app-dialog" closedby="none" aria-labelledby="ack-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <svg class="icon text-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <h1 id="ack-dialog-title">Before You Connect to a Vehicle</h1>
+      </div>
+      <ul class="ack-list">
+        <li><strong>Alpha software.</strong> Not verified on most vehicles. Writing control units can misconfigure features or leave a module unresponsive.</li>
+        <li><strong>Local backups only.</strong> Snapshots live in browser storage; export them before writing anything.</li>
+        <li><strong>Regulated behaviour.</strong> Exterior lighting and safety options may be unlawful on public roads where you live.</li>
+        <li><strong>Fault memory.</strong> Clearing DTCs removes workshop diagnostic context and resets emissions readiness monitors.</li>
+        <li><strong>Warranty &amp; insurance</strong> may be affected by configuration changes.</li>
+        <li><strong>No warranty, no liability.</strong> Free open-source software (MIT License), unaffiliated with any vehicle manufacturer or tool vendor.</li>
+      </ul>
+      <label class="checkbox-block">
+        <input type="checkbox" id="ack-checkbox">
+        <span>I have read this and accept full responsibility for any changes I make to my vehicle.</span>
+      </label>
+      <div class="dialog-actions">
+        <button id="btn-ack-cancel" type="button" class="btn btn-secondary">Cancel</button>
+        <button id="btn-ack-accept" type="button" class="btn btn-primary" disabled>Continue</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 9. Reusable Accessible App Confirm / Alert Dialog -->
+  <dialog id="modal-app-confirm" class="app-dialog dialog-sm" aria-labelledby="app-confirm-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h1 id="app-confirm-title">Confirm Action</h1>
+      </div>
+      <p id="app-confirm-message" class="dialog-lead pre-wrap"></p>
+      <div class="dialog-actions">
+        <button id="btn-app-confirm-cancel" type="button" class="btn btn-secondary" autofocus>Cancel</button>
+        <button id="btn-app-confirm-ok" type="button" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Centralized Live-Region Toast Notification -->
+  <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <script type="module" src="js/app.js"></script>
 </body>

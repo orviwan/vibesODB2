@@ -207,3 +207,13 @@ def test_cli_schema_list():
     )
     res = cmd_schema(args)
     assert res == 0
+
+
+def test_cli_dtc_lookup_offline():
+    from vibesodb2.cli import cmd_dtc_lookup
+
+    assert cmd_dtc_lookup(SimpleNamespace(query="P0299", limit=10)) == 0
+    assert cmd_dtc_lookup(SimpleNamespace(query="16683", limit=10)) == 0
+    assert cmd_dtc_lookup(SimpleNamespace(query="904A15", status="0xAF", limit=10)) == 0
+    assert cmd_dtc_lookup(SimpleNamespace(query="underboost", limit=10)) == 0
+

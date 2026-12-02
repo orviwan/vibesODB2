@@ -73,3 +73,31 @@ test('parsePidResponse reads unspaced replies (adapters with ATS0 or the simulat
   eng.parsePidResponse('41 0C 1F 40');
   assert.equal(eng.latestMetrics.engine_rpm, 2000);
 });
+
+test('parsePidResponse decodes fuel trims, timing advance, barometric pressure, ambient temp, and tracks peaks', () => {
+  const e = new TelemetryEngine({ bleTransport: new FakeTransport() });
+  // STFT B1 (06): 0x88 -> +6.3%; LTFT B1 (07): 0x78 -> -6.3%; Timing (0E): 0x9A -> +13.0 deg;
+  // Baro (33): 0x65 -> 101 kPa; Ambient (46): 0x3A -> 18 C; Voltage (42): 0x37 0x78 -> 14.2 V
+  e.parsePidResponse('41 06 88');
+  e.parsePidResponse('41 07 78');
+  e.parsePidResponse('41 0E 9A');
+  e.parsePidResponse('41 33 65');
+  e.parsePidResponse('41 46 3A');
+  e.parsePidResponse('41 42 37 78');
+  e.parsePidResponse('41 0C 2E E0'); // 3000 RPM
+  e.parsePidResponse('41 0B C9');    // 201 kPa -> ~1.00 bar boost
+
+  assert.equal(e.latestMetrics.stft_b1_pct, 6.3);
+  assert.equal(e.latestMetrics.ltft_b1_pct, -6.3);
+  assert.equal(e.latestMetrics.timing_advance_deg, 13.0);
+  assert.equal(e.latestMetrics.barometric_kpa, 101);
+  assert.equal(e.latestMetrics.ambient_temp_c, 18);
+  assert.equal(e.latestMetrics.battery_voltage, 14.2);
+
+  e._updatePeaks();
+  assert.equal(e.peaks.maxRpm, 3000);
+  assert.ok(e.peaks.maxBoostBar >= 0.99);
+
+  e.resetPeaks();
+  assert.equal(e.peaks.maxRpm, null);
+});

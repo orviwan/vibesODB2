@@ -17,6 +17,7 @@ export class TelemetryEngine {
     this.currentHz = 0;
 
     this.latestMetrics = this.getInitialMetrics();
+    this.peaks = this._initialPeaks();
 
     // Session Recording Buffer
     this.isRecording = false;
@@ -24,7 +25,46 @@ export class TelemetryEngine {
     this.recordedSamples = [];
   }
 
-    getInitialMetrics() {
+  _initialPeaks() {
+    return {
+      maxRpm: null,
+      maxSpeedKmh: null,
+      maxBoostBar: null,
+      maxCoolantC: null,
+      maxEgtC: null,
+      minVoltage: null,
+      maxVoltage: null
+    };
+  }
+
+  resetPeaks() {
+    this.peaks = this._initialPeaks();
+  }
+
+  _updatePeaks() {
+    const m = this.latestMetrics;
+    if (m.engine_rpm !== null && (this.peaks.maxRpm === null || m.engine_rpm > this.peaks.maxRpm)) {
+      this.peaks.maxRpm = m.engine_rpm;
+    }
+    if (m.vehicle_speed_kmh !== null && (this.peaks.maxSpeedKmh === null || m.vehicle_speed_kmh > this.peaks.maxSpeedKmh)) {
+      this.peaks.maxSpeedKmh = m.vehicle_speed_kmh;
+    }
+    if (m.boost_pressure_bar !== null && (this.peaks.maxBoostBar === null || m.boost_pressure_bar > this.peaks.maxBoostBar)) {
+      this.peaks.maxBoostBar = m.boost_pressure_bar;
+    }
+    if (m.coolant_temp_c !== null && (this.peaks.maxCoolantC === null || m.coolant_temp_c > this.peaks.maxCoolantC)) {
+      this.peaks.maxCoolantC = m.coolant_temp_c;
+    }
+    if (m.exhaust_gas_temp_c !== null && (this.peaks.maxEgtC === null || m.exhaust_gas_temp_c > this.peaks.maxEgtC)) {
+      this.peaks.maxEgtC = m.exhaust_gas_temp_c;
+    }
+    if (m.battery_voltage !== null) {
+      if (this.peaks.minVoltage === null || m.battery_voltage < this.peaks.minVoltage) this.peaks.minVoltage = m.battery_voltage;
+      if (this.peaks.maxVoltage === null || m.battery_voltage > this.peaks.maxVoltage) this.peaks.maxVoltage = m.battery_voltage;
+    }
+  }
+
+  getInitialMetrics() {
     return {
       vehicle_speed_kmh: null,
       engine_rpm: null,
@@ -33,6 +73,11 @@ export class TelemetryEngine {
       boost_pressure_bar: null,
       throttle_position_pct: null,
       intake_air_temp_c: null,
+      ambient_temp_c: null,
+      barometric_kpa: null,
+      stft_b1_pct: null,
+      ltft_b1_pct: null,
+      timing_advance_deg: null,
       fuel_rail_pressure_bar: null,
       fuel_rate_l_per_h: null,
       instant_l_per_100km: null,
@@ -196,15 +241,31 @@ export class TelemetryEngine {
             this.parsePidResponse(resUdsAsh);
           }
 
-          // Engine Oil Temp (015C)
+          // Engine Oil Temp (015C), Ambient Temp (0146), Baro (0133), Fuel Trims (0106/0107), Timing (010E)
           const resOil = await this.transport.sendCommand('015C', 900);
           this.parsePidResponse(resOil);
+
+          const resStft = await this.transport.sendCommand('0106', 800);
+          this.parsePidResponse(resStft);
+
+          const resLtft = await this.transport.sendCommand('0107', 800);
+          this.parsePidResponse(resLtft);
+
+          const resTiming = await this.transport.sendCommand('010E', 800);
+          this.parsePidResponse(resTiming);
+
+          const resBaro = await this.transport.sendCommand('0133', 800);
+          this.parsePidResponse(resBaro);
+
+          const resAmbient = await this.transport.sendCommand('0146', 800);
+          this.parsePidResponse(resAmbient);
 
           // Battery Voltage
           const resVolt = await this.transport.sendCommand('ATRV', 600);
           this.parseVoltageResponse(resVolt);
         }
 
+        this._updatePeaks();
         this._recordSample();
         this.onUpdate(this.latestMetrics);
       } catch (err) {
@@ -277,6 +338,49 @@ export class TelemetryEngine {
             const clt = parseInt(parts[cursor + 1], 16);
             if (!isNaN(clt)) {
               this.latestMetrics.coolant_temp_c = clt - 40;
+            }
+            cursor += 2;
+          } else if (pid === '06' && cursor + 1 < parts.length) {
+            // Short Term Fuel Trim Bank 1: (A - 128) * 100 / 128 %
+            const a = parseInt(parts[cursor + 1], 16);
+            if (!isNaN(a)) {
+              this.latestMetrics.stft_b1_pct = Number((((a - 128) * 100) / 128).toFixed(1));
+            }
+            cursor += 2;
+          } else if (pid === '07' && cursor + 1 < parts.length) {
+            // Long Term Fuel Trim Bank 1: (A - 128) * 100 / 128 %
+            const a = parseInt(parts[cursor + 1], 16);
+            if (!isNaN(a)) {
+              this.latestMetrics.ltft_b1_pct = Number((((a - 128) * 100) / 128).toFixed(1));
+            }
+            cursor += 2;
+          } else if (pid === '0E' && cursor + 1 < parts.length) {
+            // Timing Advance: A / 2 - 64 deg BTDC
+            const a = parseInt(parts[cursor + 1], 16);
+            if (!isNaN(a)) {
+              this.latestMetrics.timing_advance_deg = Number((a / 2.0 - 64.0).toFixed(1));
+            }
+            cursor += 2;
+          } else if (pid === '33' && cursor + 1 < parts.length) {
+            // Absolute Barometric Pressure: A kPa
+            const baro = parseInt(parts[cursor + 1], 16);
+            if (!isNaN(baro)) {
+              this.latestMetrics.barometric_kpa = baro;
+            }
+            cursor += 2;
+          } else if (pid === '42' && cursor + 2 < parts.length) {
+            // Control Module Voltage: ((A * 256) + B) / 1000 V
+            const a = parseInt(parts[cursor + 1], 16);
+            const b = parseInt(parts[cursor + 2], 16);
+            if (!isNaN(a) && !isNaN(b)) {
+              this.latestMetrics.battery_voltage = Number((((a * 256) + b) / 1000.0).toFixed(2));
+            }
+            cursor += 3;
+          } else if (pid === '46' && cursor + 1 < parts.length) {
+            // Ambient Air Temp: A - 40 °C
+            const amb = parseInt(parts[cursor + 1], 16);
+            if (!isNaN(amb)) {
+              this.latestMetrics.ambient_temp_c = amb - 40;
             }
             cursor += 2;
           } else if (pid === '0B' && cursor + 1 < parts.length) {

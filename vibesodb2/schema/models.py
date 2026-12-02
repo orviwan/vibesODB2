@@ -21,6 +21,7 @@ class VehicleFeature(BaseModel):
     name: str = Field(description="Human-readable title")
     description: str = Field(description="Clear explanation of the feature behavior")
     prerequisites: Optional[str] = Field(default=None, description="Physical hardware or coding requirements")
+    verified_on: List[str] = Field(default_factory=list, description="Vehicles on which this coordinate was confirmed")
 
 
 class ModuleSchema(BaseModel):

@@ -32,14 +32,16 @@ function getDb() {
   return dbPromise;
 }
 
-export async function saveBackup({ vin, moduleAddress, did, rawHex, notes = '' }) {
+export async function saveBackup({ vin, moduleAddress, did, rawHex, rawHexData, featureName = '', notes = '', timestamp = null }) {
+  const hexPayload = rawHex || rawHexData || '';
   const record = {
-    vin: vin || 'WV2ZZZ7EZBH000000',
+    vin: vin || 'WV2ZZZ7EZBH000001',
     module_address: moduleAddress,
     did: did || '0600',
-    raw_hex_data: rawHex,
-    notes: notes || 'Pre-write automated safety snapshot',
-    timestamp: new Date().toISOString()
+    raw_hex_data: hexPayload,
+    featureName: featureName || notes || 'Pre-write automated safety snapshot',
+    notes: notes || featureName || 'Pre-write automated safety snapshot',
+    timestamp: timestamp || new Date().toISOString()
   };
 
   const db = await getDb();

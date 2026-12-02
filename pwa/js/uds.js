@@ -1,7 +1,7 @@
 // vibesODB2 Client-Side UDS (ISO 14229) & KWP2000 Diagnostic Client
 
 import { IsoTpAssembler } from './isotp.js';
-import { lookupDtc, decodeSaeJ2012, decodeUdsDtcBytes, ensureDtcDatabaseLoaded } from './dtc_db.js';
+import { lookupDtc, decodeSaeJ2012, decodeUdsDtcBytes, decodeDtcStatusByte, ensureDtcDatabaseLoaded } from './dtc_db.js';
 
 function bytesToAscii(bytes) {
   if (!bytes || bytes.length === 0) return '';
@@ -316,6 +316,7 @@ export class UdsClient {
           if (b0 === b1 && b1 === b2 && b2 === status && (b0 === 0xAA || b0 === 0x55 || b0 === 0xFF)) continue;
 
           const parsed = decodeUdsDtcBytes(b0, b1, b2, status, this.activeModule, { odxName });
+          const statusDecoded = decodeDtcStatusByte(status);
 
           dtcs.push({
             code: parsed.code,
@@ -335,9 +336,12 @@ export class UdsClient {
             symptom: parsed.symptom,
             symptomDetail: parsed.symptomDetail,
             statusMask: `0x${status.toString(16).padStart(2, '0').toUpperCase()}`,
-            isConfirmed: (status & 0x08) !== 0,
-            isPending: (status & 0x04) !== 0,
-            isStatic: (status & 0x01) !== 0,
+            statusDecoded,
+            isConfirmed: statusDecoded.confirmedDTC,
+            isPending: statusDecoded.pendingDTC,
+            isPermanent: false,
+            isStatic: statusDecoded.testFailed,
+            milRequested: statusDecoded.warningIndicatorRequested,
             isKnown: parsed.isKnown,
             source: parsed.source,
             protocol: 'UDS'
@@ -348,13 +352,18 @@ export class UdsClient {
       // If UDS is rejected or unsupported, proceed to KWP2000
     }
 
-    // Powertrain supplement: query SAE J1979 Mode 03 (confirmed) & Mode 07 (pending) on the
-    // already-selected physical module header (7E0/7E1 — never 7DF broadcast).
+    // Powertrain supplement: query SAE J1979 Mode 03 (confirmed), Mode 07 (pending), and
+    // Mode 0A (permanent) on the already-selected physical module header (7E0/7E1 — never 7DF).
     if (this.activeModule === '0x01' || this.activeModule === '0x02') {
-      for (const [modeSid, respSid, isPendingMode] of [[0x03, 0x43, false], [0x07, 0x47, true]]) {
+      const obdModes = [
+        { sid: 0x03, resp: 0x43, label: 'OBD-II Mode 03', statusText: 'Confirmed (Mode 03)', pending: false, permanent: false },
+        { sid: 0x07, resp: 0x47, label: 'OBD-II Mode 07', statusText: 'Pending (Mode 07)', pending: true, permanent: false },
+        { sid: 0x0A, resp: 0x4A, label: 'OBD-II Mode 0A', statusText: 'Permanent (Mode 0A)', pending: false, permanent: true }
+      ];
+      for (const m of obdModes) {
         try {
-          const obdRes = await this.sendUdsRequest(new Uint8Array([modeSid]), 1200);
-          if (obdRes && obdRes.length >= 2 && obdRes[0] === respSid) {
+          const obdRes = await this.sendUdsRequest(new Uint8Array([m.sid]), 1200);
+          if (obdRes && obdRes.length >= 2 && obdRes[0] === m.resp) {
             const hasCountByte = obdRes.length % 2 === 0;
             const maxPairs = hasCountByte ? obdRes[1] : Math.floor((obdRes.length - 1) / 2);
             const startIdx = hasCountByte ? 2 : 1;
@@ -365,35 +374,40 @@ export class UdsClient {
               pairsRead++;
               if (hi === 0 && lo === 0) continue;
               const sae = decodeSaeJ2012(hi, lo);
-              const alreadyListed = dtcs.some(d => d.code === sae || d.baseCode === sae || d.saeCode === sae);
-              if (!alreadyListed) {
-                const parsed = lookupDtc(sae, null, null, {
-                  protocol: 'OBD-II',
-                  moduleAddress: this.activeModule
-                });
-                dtcs.push({
-                  code: parsed.code,
-                  baseCode: parsed.baseCode,
-                  saeCode: parsed.saeCode,
-                  vagCode: parsed.vagCode,
-                  rawHex: `0x${hi.toString(16).padStart(2, '0')}${lo.toString(16).padStart(2, '0')}`.toUpperCase(),
-                  title: parsed.title,
-                  system: parsed.system,
-                  meaning: parsed.meaning,
-                  causes: parsed.causes,
-                  fixes: parsed.fixes,
-                  severity: parsed.severity,
-                  symptom: parsed.symptom,
-                  symptomDetail: parsed.symptomDetail,
-                  statusMask: isPendingMode ? 'Pending (Mode 07)' : 'Confirmed (Mode 03)',
-                  isConfirmed: !isPendingMode,
-                  isPending: isPendingMode,
-                  isStatic: !isPendingMode,
-                  isKnown: parsed.isKnown,
-                  source: parsed.source,
-                  protocol: isPendingMode ? 'OBD-II Mode 07' : 'OBD-II Mode 03'
-                });
+              const existing = dtcs.find(d => d.code === sae || d.baseCode === sae || d.saeCode === sae);
+              if (existing) {
+                if (m.permanent) existing.isPermanent = true;
+                continue;
               }
+              const parsed = lookupDtc(sae, null, null, {
+                protocol: m.label,
+                moduleAddress: this.activeModule
+              });
+              dtcs.push({
+                code: parsed.code,
+                baseCode: parsed.baseCode,
+                saeCode: parsed.saeCode,
+                vagCode: parsed.vagCode,
+                rawHex: `0x${hi.toString(16).padStart(2, '0')}${lo.toString(16).padStart(2, '0')}`.toUpperCase(),
+                title: parsed.title,
+                system: parsed.system,
+                meaning: parsed.meaning,
+                causes: parsed.causes,
+                fixes: parsed.fixes,
+                severity: parsed.severity,
+                symptom: parsed.symptom,
+                symptomDetail: parsed.symptomDetail,
+                statusMask: m.statusText,
+                statusDecoded: null,
+                isConfirmed: !m.pending,
+                isPending: m.pending,
+                isPermanent: m.permanent,
+                isStatic: !m.pending,
+                milRequested: false,
+                isKnown: parsed.isKnown,
+                source: parsed.source,
+                protocol: m.label
+              });
             }
           }
         } catch (_) {}
