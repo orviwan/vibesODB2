@@ -17,8 +17,8 @@ def test_supported_platforms():
 
 
 def test_vin_detection_pq25():
-    # Transporter T5.1 (WV1ZZZ7EZEH012345)
-    info = detect_platform_from_vin("WV1ZZZ7EZEH012345")
+    # Transporter T5.1 (WV1ZZZ7EZEH000001)
+    info = detect_platform_from_vin("WV1ZZZ7EZEH000001")
     assert info is not None
     assert info.code == "PQ25"
     assert "Transporter" in info.model

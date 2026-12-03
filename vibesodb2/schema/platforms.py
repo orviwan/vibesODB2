@@ -38,7 +38,7 @@ WMI_MAP = {
 }
 
 # Chassis code map: Positions 7 & 8 in standard 17-char VAG VIN
-# Example: WV1ZZZ7EZEH012345 -> Pos 7-8 is "7E"
+# Example: WV1ZZZ7EZEH000001 -> Pos 7-8 is "7E"
 CHASSIS_CATALOG: Dict[str, Dict[str, str]] = {
     # --- PQ25 Platform ---
     "7E": {"platform": "PQ25", "model": "Transporter T5.1 / T6", "years": "2010–2019", "brand": "Volkswagen"},

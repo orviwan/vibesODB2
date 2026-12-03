@@ -19,16 +19,6 @@
       "verified_on": []
     },
     {
-      "id": "seatbelt_chime_warning",
-      "category": "Warnings & Chimes",
-      "byte": 1,
-      "bit": 1,
-      "name": "Seatbelt Acoustic Warning Chime",
-      "description": "Audible chime sounding if driver seatbelt is not buckled above 20 km/h.",
-      "prerequisites": null,
-      "verified_on": []
-    },
-    {
       "id": "digital_speed_mfa",
       "category": "Gauges & Display",
       "byte": 2,

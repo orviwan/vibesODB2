@@ -432,18 +432,23 @@ def _get_dtc_dictionary() -> tuple[dict, dict]:
     import json
     from pathlib import Path
 
-    json_path = Path(__file__).resolve().parents[2] / "pwa" / "data" / "dtcs.json"
-    if json_path.exists():
-        try:
-            raw = json.loads(json_path.read_text(encoding="utf-8"))
-            _DTC_JSON_CACHE = raw.get("codes", {})
-            _UDS_EVENTS_CACHE = {
-                str(k).strip().upper(): str(v).strip().upper()
-                for k, v in raw.get("uds_events", {}).items()
-            }
-            return _DTC_JSON_CACHE, _UDS_EVENTS_CACHE
-        except Exception:
-            pass
+    # Check wheel-bundled path (vibesodb2/data/dtcs.json) first, then repo checkout path (pwa/data/dtcs.json)
+    candidates = [
+        Path(__file__).resolve().parents[1] / "data" / "dtcs.json",
+        Path(__file__).resolve().parents[2] / "pwa" / "data" / "dtcs.json",
+    ]
+    for json_path in candidates:
+        if json_path.exists():
+            try:
+                raw = json.loads(json_path.read_text(encoding="utf-8"))
+                _DTC_JSON_CACHE = raw.get("codes", {})
+                _UDS_EVENTS_CACHE = {
+                    str(k).strip().upper(): str(v).strip().upper()
+                    for k, v in raw.get("uds_events", {}).items()
+                }
+                return _DTC_JSON_CACHE, _UDS_EVENTS_CACHE
+            except Exception:
+                pass
     _DTC_JSON_CACHE = {}
     _UDS_EVENTS_CACHE = {}
     return _DTC_JSON_CACHE, _UDS_EVENTS_CACHE

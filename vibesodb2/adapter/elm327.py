@@ -129,11 +129,13 @@ class ELM327Adapter:
         await self.send_at_expect_ok(f"ATSH {tx_header}")
         await self.send_at_expect_ok(f"ATCRA {rx_filter}")
 
-    async def read_engine_rpm(self) -> int:
+    async def read_engine_rpm(self) -> Optional[int]:
         """
         Queries standard OBD-II PID 010C (Engine RPM).
         Used for the Engine-Off Safety Interlock.
         Formula: RPM = ((A * 256) + B) / 4.
+        Returns None when the vehicle bus does not return a valid 410CXXXX reply so
+        callers fail closed instead of assuming RPM == 0.
         """
         # Save current header if we were targeting a specific ECU
         saved_header = self.current_module.tx_header if self.current_module else None
@@ -154,10 +156,9 @@ class ELM327Adapter:
                 rpm = int(raw_val / 4)
                 logger.debug("Read Engine RPM: %d", rpm)
                 return rpm
-            elif "NODATA" in clean or "STOPPED" in clean or "UNABLETOCONNECT" in clean:
-                logger.warning("No OBD-II RPM response from vehicle bus.")
-                return 0
-            return 0
+
+            logger.warning("No valid OBD-II RPM response (410C) from vehicle bus: %r", resp)
+            return None
         finally:
             # Restore module arbitration if one was active
             if saved_header and saved_filter:

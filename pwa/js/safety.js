@@ -72,20 +72,29 @@ export class SafetyPipeline {
         if (this.transport.setFilter) await this.transport.setFilter(null);
         await this.transport.setHeader('7DF');
         const res = await this.transport.sendCommand('01 0C', 2000);
-        const clean = (res || '').toUpperCase();
-        // Format: 41 0C A B -> RPM = ((A * 256) + B) / 4
-        const parts = clean.split(/\s+/);
-        const idx = parts.indexOf('41');
-        if (idx !== -1 && parts[idx + 1] === '0C') {
-          const a = parseInt(parts[idx + 2], 16);
-          const b = parseInt(parts[idx + 3], 16);
-          if (Number.isNaN(a) || Number.isNaN(b)) {
-            return fail('Ignition & Engine State Interlock', `Engine Interlock: RPM reply was truncated ("${clean.trim()}"). Cannot confirm the engine is off; write refused.`);
+        const clean = (res || '').replace(/>/g, ' ').toUpperCase().trim();
+        // Format: 41 0C A B (or ATS0 unspaced 410CAABB) -> RPM = ((A * 256) + B) / 4
+        const parts = clean.split(/\s+/).filter(Boolean).flatMap((tok) => {
+          if (tok.length > 2 && tok.length % 2 === 0 && /^[0-9A-F]+$/.test(tok)) {
+            return tok.match(/.{2}/g);
           }
+          return [tok];
+        });
+        const idx = parts.findIndex((tok, i) => tok === '41' && parts[i + 1] === '0C');
+        if (idx !== -1) {
+          const rawA = parts[idx + 2];
+          const rawB = parts[idx + 3];
+          const validHex = (s) => typeof s === 'string' && /^[0-9A-F]{2}$/.test(s);
+          if (!validHex(rawA) || !validHex(rawB)) {
+            return fail('Ignition & Engine State Interlock', `Engine Interlock: RPM reply was truncated ("${clean}"). Cannot confirm the engine is off; write refused.`);
+          }
+          const a = parseInt(rawA, 16);
+          const b = parseInt(rawB, 16);
           rpm = ((a * 256) + b) / 4.0;
           busResponsive = true;
-        } else if (!clean.includes('NO DATA') && !clean.includes('UNABLE') && !clean.includes('ERROR') && !clean.includes('?')) {
-          busResponsive = true;
+        } else {
+          // Fail CLOSED: never assume RPM == 0 when a valid 41 0C AA BB reply was not parsed.
+          busResponsive = false;
         }
       } catch (e) {
         busResponsive = false;
@@ -93,7 +102,7 @@ export class SafetyPipeline {
     }
 
     if (!busResponsive) {
-      return fail('Ignition & Engine State Interlock', 'Ignition State Interlock: Vehicle bus did not respond. Vehicle ignition is OFF (Terminal 15 inactive). Switch ignition key to ON (Position 2, dash lights on, engine OFF) before modifying vehicle coding.');
+      return fail('Ignition & Engine State Interlock', 'Ignition State Interlock: Did not receive a valid OBD-II RPM confirmation (41 0C). Confirm ignition is ON (Position 2, engine OFF) and the vehicle bus is responsive before modifying coding.');
     }
 
     if (rpm > 0) {
@@ -105,9 +114,15 @@ export class SafetyPipeline {
       detail: 'Ignition is ON and Engine is OFF (0 RPM confirmed).'
     });
 
-    // Guardrail 3: Strict Byte Payload Sizing
-    const baseBytes = baselineHex.replace(/\s+/g, '').length / 2;
-    const modBytes = modifiedHex.replace(/\s+/g, '').length / 2;
+    // Guardrail 3: Strict Byte Payload Validation & Sizing
+    const cleanBaseHex = String(baselineHex || '').replace(/\s+/g, '');
+    const cleanModHex = String(modifiedHex || '').replace(/\s+/g, '');
+    const validHexPayload = (s) => s.length > 0 && s.length % 2 === 0 && /^[0-9A-Fa-f]+$/.test(s);
+    if (!validHexPayload(cleanBaseHex) || !validHexPayload(cleanModHex)) {
+      return fail('Payload Length Verification', 'Invalid Coding Payload: Both baseline and modified coding must be non-empty, even-length hexadecimal byte strings.');
+    }
+    const baseBytes = cleanBaseHex.length / 2;
+    const modBytes = cleanModHex.length / 2;
     if (baseBytes !== modBytes) {
       return fail('Payload Length Verification', `Payload Length Mismatch: Original configuration is ${baseBytes} bytes, but modified payload is ${modBytes} bytes. Length must match exactly.`);
     }
@@ -121,8 +136,7 @@ export class SafetyPipeline {
     // MY2017+ facelift modules (e.g. MQB BCM 5Q0937084C*/D*) return an all-zero 0x0600 block
     // because configuration moved to UDS Adaptation channels; virgin replacement ECUs also read
     // all zeros. Bit-toggling Long Coding against an all-zero baseline is never valid.
-    const cleanBaseHex = (baselineHex || '').replace(/\s+/g, '');
-    if (cleanBaseHex.length > 0 && /^0+$/.test(cleanBaseHex)) {
+    if (/^0+$/.test(cleanBaseHex)) {
       return fail(
         'Non-Zero Coding Baseline',
         'Adaptation-Only / All-Zero Coding Interlock: Module returned an all-zero Long Coding block (0x0600 = 00...00). On facelift VAG modules (such as MY2017+ MQB BCM 0x09), settings live in UDS Adaptation channels rather than Long Coding; writes to an all-zero coding block are refused.'

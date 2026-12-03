@@ -168,11 +168,18 @@ async def run_pwa_sim_test(http_port: int = 8145, cdp_port: int = 9256):
             print(f"✓ Detected VIN: {detected_vin}")
             assert "WV1ZZZ7HZ7H000001" in str(detected_vin), f"Expected Transporter T5 VIN, got {detected_vin}"
 
-            # Step C: Verify Cockpit live telemetry gauges
+            # Step C: Verify Cockpit live telemetry gauges (including barometric pressure key alignment)
             rpm_val = await evaluate_js(ws, gen, "document.getElementById('gauge-rpm-val')?.textContent")
             speed_val = await evaluate_js(ws, gen, "document.getElementById('gauge-speed-val')?.textContent")
-            print(f"✓ Live Cockpit Gauges: RPM={rpm_val}, Speed={speed_val}")
+            baro_val = None
+            for _ in range(12):
+                baro_val = await evaluate_js(ws, gen, "document.getElementById('metric-baro-val')?.textContent")
+                if baro_val and "101" in str(baro_val):
+                    break
+                await asyncio.sleep(0.25)
+            print(f"✓ Live Cockpit Gauges: RPM={rpm_val}, Speed={speed_val}, Baro={baro_val}")
             assert rpm_val is not None, "RPM gauge not rendered!"
+            assert baro_val and "101" in str(baro_val), f"Expected barometric pressure 101 kPa, got {baro_val}"
 
             # Step D: Test Multi-Module Auto-Scan execution
             for _ in range(30):
@@ -272,12 +279,35 @@ async def run_pwa_sim_test(http_port: int = 8145, cdp_port: int = 9256):
             print(f"✓ Mode 09 Calibration & CVN rendered: {cal_ok}")
             assert cal_ok is True, "Mode 09 Calibration panel failed to render!"
 
-            # Step G: Switch to Feature Coding Tab and Byte Matrix
+            # Step G: Switch to Feature Coding Tab and verify module-switch baseline invalidation + short-module (3B) read
             print("✓ Switching to Feature Coding tab...")
             await evaluate_js(ws, gen, "document.querySelector('button[data-tab=\"tab-coding\"]').click()")
             features_rendered = await evaluate_js(ws, gen, "document.querySelectorAll('#feature-list-container .feature-item').length")
             print(f"✓ Coding features rendered: {features_rendered} items")
             assert features_rendered > 0, "No coding feature cards rendered!"
+
+            # Switch to Cluster 0x17 on Transporter T5.1 (key ON / engine OFF):
+            # 1) Switching module MUST invalidate previous 0x09 baseline (isWritable == false)
+            # 2) Reading live 3-byte Cluster 0x17 coding MUST succeed and unlock writes
+            cluster_check = await evaluate_js(ws, gen, """
+                (async () => {
+                    await window.app.startSimulation('transporter_t51', false);
+                    window.app.switchTab('tab-coding', false);
+                    const bcmWritable = window.app.isWritable;
+                    const sel = document.getElementById('schema-select');
+                    sel.value = 'pq25_cluster_0x17';
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    const lockedAfterSwitch = !window.app.isWritable;
+                    const readOk = await window.app.readLiveCodingFromVehicle(false);
+                    const clusterLen = window.app.currentBytes.length;
+                    const clusterWritable = window.app.isWritable;
+                    return { bcmWritable, lockedAfterSwitch, readOk, clusterLen, clusterWritable };
+                })()
+            """)
+            print(f"✓ Module-switch baseline invalidation & 3B Cluster read verified: {cluster_check}")
+            assert cluster_check["bcmWritable"] is True
+            assert cluster_check["lockedAfterSwitch"] is True, "Switching module must lock writes until new module baseline is read!"
+            assert cluster_check["readOk"] is True and cluster_check["clusterLen"] == 3 and cluster_check["clusterWritable"] is True
 
             # Step G2: Test Golf Mk7.5 ODX Profile & Adaptation-Only BCM Lock
             print("✓ Testing Golf Mk7.5 ODX profile (all-zero BCM write lock + ODX DTCs)...")

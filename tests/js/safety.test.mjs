@@ -71,3 +71,37 @@ test('audit refuses Long Coding writes when the live baseline is all zeros (Adap
   assert.match(r.error, /all-zero|adaptation/i);
 });
 
+test('unspaced running RPM reply (ATS0 adapter format 410C0C80) MUST fail the engine interlock', async () => {
+  const t = new FakeTransport({ '01 0C': '410C0C80' }); // 800 RPM without spaces
+  const p = new SafetyPipeline(t, null);
+  const r = await p.preWriteAudit({ ...BASE, targetModule: '0x09' });
+  assert.equal(r.passed, false, 'engine running at 800 RPM with ATS0 must be rejected');
+  assert.match(r.error, /engine running|interlock/i);
+});
+
+test('unspaced stopped RPM reply (ATS0 adapter format 410C0000) passes the engine interlock', async () => {
+  const t = new FakeTransport({ '01 0C': '410C0000' });
+  const p = new SafetyPipeline(t, null);
+  const r = await p.preWriteAudit({ ...BASE, targetModule: '0x09' });
+  assert.equal(r.passed, true, JSON.stringify(r));
+});
+
+test('non-RPM or NRC replies to 01 0C MUST fail closed instead of passing the engine interlock', async () => {
+  for (const reply of ['7F 01 12', 'BUS INIT', 'STOPPED', '']) {
+    const t = new FakeTransport({ '01 0C': reply });
+    const p = new SafetyPipeline(t, null);
+    const r = await p.preWriteAudit({ ...BASE, targetModule: '0x09' });
+    assert.equal(r.passed, false, `unexpected reply ${JSON.stringify(reply)} must fail closed`);
+    assert.match(r.error, /interlock/i);
+  }
+});
+
+test('empty or non-hex coding payloads are rejected by preWriteAudit', async () => {
+  const t = new FakeTransport({ '01 0C': '41 0C 00 00' });
+  const p = new SafetyPipeline(t, null);
+  const emptyRes = await p.preWriteAudit({ ...BASE, targetModule: '0x09', baselineHex: '', modifiedHex: '' });
+  assert.equal(emptyRes.passed, false, 'empty payload must be rejected');
+  const badHexRes = await p.preWriteAudit({ ...BASE, targetModule: '0x09', baselineHex: 'AA BB', modifiedHex: 'ZZ ZZ' });
+  assert.equal(badHexRes.passed, false, 'non-hex payload must be rejected');
+});
+

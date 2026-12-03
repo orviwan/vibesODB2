@@ -154,7 +154,7 @@ async def capture_cdp_screens(port: int = 8139):
                     const app = window.__VIBES_APP__;
                     app.telemetryEngine.stop();
                     app.switchTab('tab-cockpit', false);
-                    localStorage.setItem('vibesodb2_reg_WV1ZZZ7EZEH012345', 'T51 VAG');
+                    localStorage.setItem('vibesodb2_reg_WV1ZZZ7EZEH000001', 'T51 VAG');
                     app.updateVehicleRegUI();
                     app.graphHistory = [];
                     for (let i = 0; i < 120; i++) {
@@ -330,7 +330,7 @@ async def capture_cdp_screens(port: int = 8139):
             await eval_js("""
                 (async () => {
                     const app = window.__VIBES_APP__;
-                    localStorage.setItem('vibesodb2_reg_WV1ZZZ7EZEH012345', 'T51 VAG');
+                    localStorage.setItem('vibesodb2_reg_WV1ZZZ7EZEH000001', 'T51 VAG');
                     localStorage.setItem('vibesodb2_reg_WVWZZZAUZHW000001', 'MK7 VWG');
                     const { saveBackup } = await import('./js/storage.js');
                     await saveBackup({

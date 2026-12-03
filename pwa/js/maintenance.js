@@ -259,7 +259,7 @@ export class MaintenanceManager {
       const ecuDisplay = isMiles ? Math.round(this.lastOdometerKm * 0.621371) : this.lastOdometerKm;
       if (ecuEl) ecuEl.textContent = `${ecuDisplay.toLocaleString()} ${unit}`;
 
-      const dashVal = parseInt(dashInput?.value || '0', 10);
+      const dashVal = parseInt(String(dashInput?.value || '0').replace(/[,\s]/g, ''), 10);
       if (dashVal > 0) {
         const diff = ecuDisplay - dashVal;
         if (dashEl) dashEl.textContent = `${dashVal.toLocaleString()} ${unit}`;

@@ -170,3 +170,13 @@ async def test_telemetry_engine_loop():
     assert "dpf_soot" in last
     assert "sampling_hz" in last
 
+
+def test_telemetry_engine_starts_with_honest_zero_defaults():
+    transport = MockTransport()
+    adapter = ELM327Adapter(transport)
+    engine = TelemetryEngine(adapter=adapter)
+    assert engine.latest_data["coolant_temp"] == 0.0
+    assert engine.latest_data["dpf_soot"] == 0.0
+    assert engine.latest_data["egt_turbo"] == 0.0
+    assert engine.latest_data["fuel_rail_pressure"] == 0.0
+

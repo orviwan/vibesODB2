@@ -229,6 +229,17 @@ async def cmd_set(args) -> int:
 
             console.print(table)
 
+            if not getattr(feature, "verified_on", None):
+                console.print(
+                    "[bold yellow]⚠ UNVERIFIED COORDINATE:[/bold yellow] This byte/bit has not yet been confirmed "
+                    "on a physical vehicle by this project. Ensure you keep a backup before writing."
+                )
+            if feature.category in ("Daytime Running Lights", "Exterior Lighting", "Warnings & Chimes", "Security & Alarm"):
+                console.print(
+                    "[bold red]⚠ ROAD-LEGAL CHECK:[/bold red] Exterior lighting, acoustic warnings, and safety-signalling "
+                    "behaviour are regulated (UNECE Reg 16/48, FMVSS, national roadworthiness rules). Verify compliance before use."
+                )
+
             if not args.yes:
                 confirmed = Confirm.ask(f"Do you want to write this modification to Module 0x{module_addr:02X} ({selected_plat})?")
                 if not confirmed:
@@ -299,6 +310,29 @@ async def cmd_backups(args) -> int:
             await adapter.set_module_address(module_addr)
             uds = UDSClient(adapter)
             async with uds:
+                # Verify connected vehicle VIN matches the backup VIN before restoring
+                live_vin = ""
+                try:
+                    live_vin_bytes = await uds.read_data_by_id(DID_VIN)
+                    live_vin = live_vin_bytes.decode("ascii", errors="replace").strip().upper()
+                except Exception:
+                    live_vin = ""
+
+                backup_vin = (backup.vin or "").strip().upper()
+                if backup_vin and backup_vin not in ("UNKNOWN", "UNKNOWN_VIN"):
+                    if not live_vin:
+                        console.print(
+                            f"[bold red]Restore refused:[/bold red] Backup #{backup_id} is bound to VIN {backup_vin}, "
+                            "but the connected vehicle's VIN could not be read to confirm a match."
+                        )
+                        return 1
+                    if live_vin != backup_vin:
+                        console.print(
+                            f"[bold red]Restore refused (VIN mismatch):[/bold red] Backup #{backup_id} belongs to VIN "
+                            f"{backup_vin}, but connected vehicle reports VIN {live_vin}."
+                        )
+                        return 1
+
                 current_bytes = await uds.read_data_by_id(did)
                 await safety.execute_safe_write(
                     uds_client=uds,
@@ -306,7 +340,7 @@ async def cmd_backups(args) -> int:
                     did=did,
                     original_bytes=current_bytes,
                     modified_bytes=restore_bytes,
-                    vin=backup.vin,
+                    vin=live_vin or backup.vin,
                     skip_engine_check=args.skip_safety,
                 )
                 console.print(f"[bold green]✓ Rollback to Backup #{backup_id} completed successfully![/bold green]")
@@ -357,9 +391,9 @@ async def cmd_dtc(args) -> int:
                 success = await uds.clear_dtcs()
                 if success:
                     console.print("[bold green]✓ Fault codes successfully cleared (0x14 ack received).[/bold green]")
-                else:
-                    console.print("[red]Failed to clear fault codes.[/red]")
-                return 0
+                    return 0
+                console.print("[red]Failed to clear fault codes (ECU did not confirm 0x54).[/red]")
+                return 1
 
             dtcs = await uds.read_dtcs()
             if not dtcs:
@@ -558,9 +592,10 @@ async def cmd_live(args) -> int:
 
     transport = get_transport(args.mac, args.mock, args.rpm, getattr(args, "profile", "transporter_t51"))
     if isinstance(transport, MockTransport):
-        transport.simulate_drive_cycle = True
+        transport.vehicle.simulate_drive_cycle = True
+        transport.vehicle.engine_running = True
         if hasattr(args, "drive_mode") and args.drive_mode:
-            transport.drive_cycle.mode = args.drive_mode
+            transport.vehicle.drive_cycle.mode = args.drive_mode
 
     try:
         console.print("[bold cyan]Connecting and launching real-time telemetry engine...[/bold cyan]")

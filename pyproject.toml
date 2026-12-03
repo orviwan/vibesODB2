@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vibesodb2"
-version = "0.1.0"
+version = "0.2.0"
 description = "vibesODB2: Open-source, modular vehicle configuration, diagnostic, and telemetry engine for VAG (PQ25 / PQ35 / MQB) platforms."
 readme = "README.md"
 authors = [
@@ -28,10 +28,12 @@ dev = [
 
 [project.scripts]
 vibesodb2 = "vibesodb2.cli:main"
-opentransporter = "vibesodb2.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["vibesodb2"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"pwa/data/dtcs.json" = "vibesodb2/data/dtcs.json"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

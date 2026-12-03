@@ -37,16 +37,6 @@
       "description": "Displays the exact liters/gallons needed to fill fuel tank to capacity in 5-liter increments.",
       "prerequisites": null,
       "verified_on": []
-    },
-    {
-      "id": "seatbelt_chime_warning",
-      "category": "Warnings & Chimes",
-      "byte": 1,
-      "bit": 1,
-      "name": "Seatbelt Acoustic Warning Chime",
-      "description": "Sounds audible chime when driver or passenger seatbelts are unbuckled with vehicle in motion.",
-      "prerequisites": null,
-      "verified_on": []
     }
   ]
 }

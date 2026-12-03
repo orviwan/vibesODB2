@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -15,6 +16,8 @@ from vibesodb2.schema.models import ModuleSchema, VehicleFeature
 logger = logging.getLogger(__name__)
 
 CUSTOM_SCHEMAS_DIR = Path.home() / ".vibesodb2" / "custom_schemas"
+_SAFE_PLATFORM_RE = re.compile(r"^[a-z0-9_]+$")
+_SAFE_MODULE_RE = re.compile(r"^(?:0x)?[0-9a-f]{2}$")
 
 
 class CustomSchemaManager:
@@ -27,8 +30,21 @@ class CustomSchemaManager:
         self.custom_dir.mkdir(parents=True, exist_ok=True)
 
     def _get_custom_file(self, platform: str, module_address: str | int) -> Path:
-        mod_str = f"0x{module_address:02X}".lower() if isinstance(module_address, int) else module_address.lower()
-        return self.custom_dir / f"custom_{platform.lower()}_{mod_str}.json"
+        plat_clean = str(platform or "").strip().lower()
+        if not _SAFE_PLATFORM_RE.fullmatch(plat_clean):
+            raise ValueError(f"Invalid platform identifier: {platform!r}")
+        if isinstance(module_address, int):
+            mod_str = f"0x{module_address:02x}"
+        else:
+            mod_str = str(module_address or "").strip().lower()
+            if not _SAFE_MODULE_RE.fullmatch(mod_str):
+                raise ValueError(f"Invalid module address: {module_address!r}")
+            if not mod_str.startswith("0x"):
+                mod_str = f"0x{mod_str}"
+        candidate = (self.custom_dir / f"custom_{plat_clean}_{mod_str}.json").resolve()
+        if candidate.parent != self.custom_dir.resolve():
+            raise ValueError("Resolved custom schema path escapes custom directory.")
+        return candidate
 
     def list_custom_features(self, platform: str, module_address: str | int) -> List[VehicleFeature]:
         """Loads all custom feature overrides created by the user for this module."""

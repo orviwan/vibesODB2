@@ -101,3 +101,32 @@ test('parsePidResponse decodes fuel trims, timing advance, barometric pressure, 
   e.resetPeaks();
   assert.equal(e.peaks.maxRpm, null);
 });
+
+test('exportCsv includes extended telemetry columns and neutralizes formula injection', () => {
+  const e = new TelemetryEngine({ bleTransport: new FakeTransport() });
+  e.startRecording();
+  e.parsePidResponse('41 06 88'); // STFT +6.3
+  e.parsePidResponse('41 07 78'); // LTFT -6.3
+  e.parsePidResponse('41 0E 9A'); // Timing +13.0
+  e.parsePidResponse('41 33 65'); // Baro 101 kPa
+  e.parsePidResponse('41 46 3A'); // Ambient 18 C
+  e.latestMetrics.engaged_gear = '=CMD()';
+  e._recordSample();
+
+  const csv = e.exportCsv();
+  const [header, row] = csv.split('\n');
+  assert.match(header, /STFT_B1_Pct/);
+  assert.match(header, /LTFT_B1_Pct/);
+  assert.match(header, /Timing_Advance_Deg/);
+  assert.match(header, /Barometric_kPa/);
+  assert.match(header, /Ambient_Temp_C/);
+  assert.ok(row.includes('101'), `expected barometric 101 in row: ${row}`);
+  assert.ok(!row.includes(',=CMD()'), `CSV formula injection must be neutralized: ${row}`);
+});
+
+test('simulator profiles all use synthetic VINs ending in 000001', async () => {
+  const { SIM_PROFILES } = await import('../../pwa/js/simulator.js');
+  for (const [id, prof] of Object.entries(SIM_PROFILES)) {
+    assert.ok(prof.vin.endsWith('000001'), `simulator profile ${id} VIN ${prof.vin} must end in 000001`);
+  }
+});

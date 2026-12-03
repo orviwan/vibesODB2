@@ -43,7 +43,7 @@ export const SIM_PROFILES = {
   transporter_t51: {
     id: 'transporter_t51',
     name: 'VW Transporter T5.1 (2012 2.0 TDI CR)',
-    vin: 'WV1ZZZ7EZEH012345',
+    vin: 'WV1ZZZ7EZEH000001',
     platform: 'PQ25',
     protocol: 'UDS',
     engineType: 'diesel_tdi',
@@ -73,7 +73,7 @@ export const SIM_PROFILES = {
   golf_mqb: {
     id: 'golf_mqb',
     name: 'VW Golf Mk7 (2017 2.0 TDI MQB)',
-    vin: 'WVWZZZAUZEW098765',
+    vin: 'WVWZZZAUZEW000001',
     platform: 'MQB',
     protocol: 'UDS',
     engineType: 'diesel_tdi',

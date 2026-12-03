@@ -71,3 +71,22 @@ def test_mqb_bcm_schema_has_full_parity_with_pwa():
     for f in mqb.features:
         assert f.verified_on == []
 
+
+def test_no_python_schema_ships_seatbelt_chime_defeat_toggle():
+    loader = SchemaLoader()
+    for schema in loader.list_schemas():
+        for feat in schema.features:
+            assert feat.id != "seatbelt_chime_warning", (
+                f"{schema.platform} {schema.module_address} must not expose seatbelt chime defeat"
+            )
+
+
+def test_custom_schema_manager_rejects_path_traversal(tmp_path):
+    from vibesodb2.schema.custom import CustomSchemaManager
+
+    mgr = CustomSchemaManager(custom_dir=tmp_path)
+    with pytest.raises(ValueError):
+        mgr._get_custom_file("../../etc", "0x09")
+    with pytest.raises(ValueError):
+        mgr._get_custom_file("MQB", "../../passwd")
+

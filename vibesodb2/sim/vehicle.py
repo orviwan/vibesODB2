@@ -271,7 +271,7 @@ def create_transporter_t51_profile() -> VehicleProfile:
     return VehicleProfile(
         id="transporter_t51",
         name="VW Transporter T5.1 (2012 2.0 TDI)",
-        vin="WV1ZZZ7EZEH012345",
+        vin="WV1ZZZ7EZEH000001",
         platform="PQ25",
         protocol="UDS",
         engine_type="diesel_tdi",
@@ -362,7 +362,7 @@ def create_golf_mqb_profile() -> VehicleProfile:
     return VehicleProfile(
         id="golf_mqb",
         name="VW Golf Mk7 (2017 2.0 TDI)",
-        vin="WVWZZZAUZEW098765",
+        vin="WVWZZZAUZEW000001",
         platform="MQB",
         protocol="UDS",
         engine_type="diesel_tdi",

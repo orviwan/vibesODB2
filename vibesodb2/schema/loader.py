@@ -155,8 +155,13 @@ class SchemaLoader:
         Syncs schema with remote GitHub CDN using conditional ETag headers.
         Falls back safely to local cache on network error or HTTP 304.
         """
-        mod_clean = module_address.lower().replace("0x", "")
-        remote_url = f"{REMOTE_SCHEMA_BASE_URL}/{platform.lower()}_0x{mod_clean}.json"
+        import re
+
+        plat_clean = str(platform or "").strip().lower()
+        mod_clean = str(module_address or "").strip().lower().replace("0x", "")
+        if not re.fullmatch(r"[a-z0-9_]+", plat_clean) or not re.fullmatch(r"[0-9a-f]{2}", mod_clean):
+            raise ValueError(f"Invalid platform/module identifier: {platform!r}, {module_address!r}")
+        remote_url = f"{REMOTE_SCHEMA_BASE_URL}/{plat_clean}_0x{mod_clean}.json"
 
         cached = self.storage.get_cached_schema(platform, module_address)
         headers = {}

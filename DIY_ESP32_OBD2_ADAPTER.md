@@ -46,11 +46,11 @@ All components are readily available on Amazon, AliExpress, eBay, or electronics
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **U1** | **ESP32 Development Board** | ESP32-WROOM-32 (NodeMCU or DevKitC 30/38 pin) with Micro-USB or USB-C | 1 | $4.00 / £3.50 | `ESP32 NodeMCU ESP-WROOM-32` |
 | **U2** | **CAN Transceiver Module** | **SN65HVD230** (3.3V Logic) Breakout Board | 1 | $2.00 / £1.80 | `SN65HVD230 CAN module 3.3V` *(Do NOT use 5V TJA1050!)* |
-| **U3** | **DC-DC Step-Down Buck Converter** | **MP1584EN** Ultra-Small Buck Converter (Input: 4.5V–28V, Output adjustable to 5.0V) | 1 | $1.50 / £1.20 | `MP1584EN step down buck converter` |
+| **U3** | **DC-DC Step-Down Buck Converter** | **MP1584EN** (28V max — use with **SMAJ18A**) or **40V+ Automotive Buck** (`LM2596HV` / `TPS54240` / `MP4560`), Output 5.0V | 1 | $1.50 / £1.20 | `MP1584EN` or `LM2596HV step down buck converter` |
 | **P1** | **OBD-II Male Connector Plug** | 16-Pin Male OBD2 Plug Housing with solder terminals | 1 | $2.50 / £2.00 | `OBD2 16 pin male connector shell` |
 | **F1** | **PPTC Resettable Fuse** | 500mA hold current, 60V rating, radial lead or SMD | 1 | $0.40 / £0.30 | `PPTC resettable fuse 500mA 60V` |
 | **D1** | **Reverse Polarity Diode** | **SS34** (or 1N5819 / 1N5822) Schottky Diode, 3A, 40V | 1 | $0.20 / £0.15 | `SS34 Schottky diode` |
-| **D2** | **TVS Transient Diode** | **SMAJ24CA** or **SMBJ24CA** Bidirectional 24V TVS Diode | 1 | $0.50 / £0.40 | `SMAJ24CA bidirectional TVS` |
+| **D2** | **TVS Transient Diode** | **SMAJ18A** (clamps ~29V max; use a >=40V buck if pairing with SMAJ24CA which clamps ~38.9V!) | 1 | $0.50 / £0.40 | `SMAJ18A unidirectional TVS` |
 | **R1** | **Voltage Divider Resistor Top** | 100 kΩ 1/4W Metal Film Resistor (1% tolerance) | 1 | $0.05 / £0.05 | Battery voltage sensing top leg |
 | **R2** | **Voltage Divider Resistor Bottom** | 10 kΩ 1/4W Metal Film Resistor (1% tolerance) | 1 | $0.05 / £0.05 | Battery voltage sensing bottom leg |
 | **C1** | **Input Filter Capacitor** | 220 µF 35V (or 50V) Low-ESR Electrolytic Capacitor | 1 | $0.30 / £0.25 | Buffers voltage drops during starter cranking |
@@ -152,7 +152,7 @@ Automotive electronics operate in an exceptionally harsh environment. Ignoring t
   2. If no valid CAN frames or BLE commands occur for **60 seconds** AND battery voltage drops below **12.8V** (indicating engine is OFF and alternator is not charging):
      * The ESP32 sets the transceiver's `Rs` pin HIGH to put the SN65HVD230 into ultra-low-power standby mode (< 1 µA).
      * The ESP32 enters **Deep Sleep**, shutting down RF, CPUs, and peripherals, dropping current draw to **< 15 µA**.
-  3. The ESP32 automatically wakes up when CAN activity resumes on GPIO 5 via external GPIO wake-up interrupt or upon a timer poll.
+  3. The ESP32 wakes periodically via timer poll (note: GPIO 5 is not an RTC GPIO on ESP32; move CAN RX to an RTC GPIO such as GPIO 32/33 if you want hardware CAN-edge `ext0` wake-up).
 
 ---
 
@@ -166,7 +166,7 @@ Automotive electronics operate in an exceptionally harsh environment. Ignoring t
 * **Required Protection Circuitry**:
   1. **PPTC 500mA Resettable Fuse**: Trips if a short circuit occurs in the adapter, preventing vehicle wiring damage or blown car fuses.
   2. **SS34 Schottky Diode**: Blocks reverse polarity in case of accidental reverse connection or negative transient pulses.
-  3. **SMAJ24CA Bidirectional TVS Diode**: Clamps any voltage spikes exceeding 24V directly to ground.
+  3. **SMAJ18A TVS Diode**: Clamps positive transients below ~29V (note: a 24V TVS like `SMAJ24CA` clamps at ~38.9V under surge, which exceeds the `MP1584EN`'s 28V absolute maximum — pair `SMAJ18A` with a 36V–40V+ automotive buck like `LM2596HV` / `MP4560` / `TPS54240` for full transient margin).
   4. **220 µF Low-ESR Capacitor**: Buffers input energy so the buck converter doesn't reset the ESP32 during engine cranking voltage dips.
 
 ---
@@ -244,14 +244,12 @@ This safely operates within the ESP32's 0V to 3.1V linear ADC range.
 
 ---
 
-## 6. Complete Firmware (`vibes_esp32_obd.ino`)
+## 6. Experimental Reference Firmware (`vibes_esp32_obd.ino`)
 
-This is the complete, production-ready Arduino/PlatformIO C++ source code. It includes:
-* Native ESP32 TWAI CAN driver running at 500 kbps (VAG standard high-speed CAN).
-* BLE Nordic UART Service (NUS) with high-throughput 256-byte MTU support.
-* ELM327-compatible AT command parser (subset) (`ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH1/0`, `ATSP6`, `ATSH`, `ATFCSx`, `ATRV`, `ATI`).
-* Raw UDS multi-frame transmission and reception matching vibesODB2 requirements.
-* Automatic sleep management when ignition is off.
+> [!WARNING]
+> **Single-Frame Read-Only Proof of Concept — NOT for UDS Long Coding Writes!**
+> This reference sketch implements single-frame (<= 7 byte) ISO 15765-4 CAN requests and basic AT commands (`ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH1/0`, `ATSP6`, `ATSH`, `ATCRA`, `ATRV`, `ATI`) for live Mode 01 telemetry and bench experimentation.
+> It does **NOT** implement multi-frame ISO-TP (`First Frame` / `Flow Control` / `Consecutive Frame`) segmentation or reassembly, and intentionally rejects payloads longer than 7 bytes rather than truncating them. **Do not use this sketch for UDS Long Coding reads/writes (`0x22` / `0x2E`) or Mode 09 multi-frame VIN reads** until full ISO-TP transport support is implemented — use a commercial STN/vLinker/OBDLink adapter for coding.
 
 Save this file as `vibes_esp32_obd.ino` inside a folder named `vibes_esp32_obd`:
 
@@ -318,6 +316,9 @@ BLECharacteristic* pTxCharacteristic = nullptr;
 bool deviceConnected = false;
 bool oldDeviceConnected = false;
 String rxCommandBuffer = "";
+volatile bool pendingCommandReady = false;
+String pendingCommand = "";
+portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;
 
 // Auto-sleep tracking
 unsigned long lastActivityTimestamp = 0;
@@ -346,7 +347,8 @@ class ServerCallbacks : public BLEServerCallbacks {
 };
 
 // -------------------------------------------------------------
-// BLE Characteristic Callbacks (Receiving commands from PWA)
+// BLE Characteristic Callbacks (Queue commands cleanly for loop())
+// Never run blocking CAN I/O inside the BLE GATT task callback.
 // -------------------------------------------------------------
 class CharacteristicCallbacks : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic* pCharacteristic) override {
@@ -357,10 +359,13 @@ class CharacteristicCallbacks : public BLECharacteristicCallbacks {
         char c = rxValue[i];
         if (c == '\r' || c == '\n') {
           if (rxCommandBuffer.length() > 0) {
-            processCommand(rxCommandBuffer);
+            portENTER_CRITICAL(&cmdMux);
+            pendingCommand = rxCommandBuffer;
+            pendingCommandReady = true;
+            portEXIT_CRITICAL(&cmdMux);
             rxCommandBuffer = "";
           }
-        } else {
+        } else if (rxCommandBuffer.length() < 128) {
           rxCommandBuffer += c;
         }
       }
@@ -510,7 +515,15 @@ void processCommand(String cmd) {
       String hdrStr = sub.substring(2);
       hdrStr.trim();
       currentHeader = strtoul(hdrStr.c_str(), NULL, 16);
-      receiveHeader = currentHeader + 8; // Default ISO-TP response offset
+      receiveHeader = (currentHeader == 0x7DF) ? 0 : (currentHeader + 8);
+      sendResponse("OK\r>");
+      return;
+    }
+    // Set Receive Address Filter: ATCRA <id> (e.g. ATCRA 778 for VAG BCM; blank clears filter)
+    if (sub.startsWith("CRA")) {
+      String fltStr = sub.substring(3);
+      fltStr.trim();
+      receiveHeader = fltStr.length() > 0 ? strtoul(fltStr.c_str(), NULL, 16) : 0;
       sendResponse("OK\r>");
       return;
     }
@@ -581,35 +594,36 @@ void processCommand(String cmd) {
     return;
   }
 
-  // Parse bytes
-  uint8_t payload[8] = {0};
-  int byteCount = 0;
-  for (size_t i = 0; i < hexOnly.length() && byteCount < 8; i += 2) {
-    if (i + 1 < hexOnly.length()) {
-      payload[byteCount++] = (hexNibble(hexOnly[i]) << 4) | hexNibble(hexOnly[i + 1]);
-    }
+  // Reject odd-length hex or payloads exceeding single-frame ISO-TP limit (7 bytes).
+  // Never silently truncate multi-frame UDS payloads (such as 0x2E Long Coding writes)!
+  if (hexOnly.length() % 2 != 0) {
+    sendResponse("?\r>");
+    return;
+  }
+  int totalBytes = hexOnly.length() / 2;
+  if (totalBytes > 7) {
+    sendResponse("ERR: MULTIFRAME ISO-TP NOT SUPPORTED\r>");
+    return;
   }
 
-  // Build CAN frame
+  // Parse bytes (1..7 bytes)
+  uint8_t payload[7] = {0};
+  for (int i = 0; i < totalBytes; i++) {
+    payload[i] = (hexNibble(hexOnly[i * 2]) << 4) | hexNibble(hexOnly[i * 2 + 1]);
+  }
+
+  // Build Single Frame (SF) ISO-TP CAN frame
   twai_message_t txMsg;
   txMsg.identifier = currentHeader;
   txMsg.extd = 0; // Standard 11-bit ID
   txMsg.rtr = 0;
-
-  // Single Frame (SF) ISO-TP encapsulation if payload is pure OBD/UDS data
-  if (byteCount <= 7) {
-    txMsg.data_length_code = 8;
-    txMsg.data[0] = byteCount; // PCI length byte
-    for (int i = 0; i < byteCount; i++) {
-      txMsg.data[i + 1] = payload[i];
-    }
-    // Pad unused bytes with 0xAA or 0x00
-    for (int i = byteCount + 1; i < 8; i++) {
-      txMsg.data[i] = 0xAA;
-    }
-  } else {
-    txMsg.data_length_code = byteCount;
-    memcpy(txMsg.data, payload, byteCount);
+  txMsg.data_length_code = 8;
+  txMsg.data[0] = (uint8_t)totalBytes; // ISO-TP SF PCI length byte (1..7)
+  for (int i = 0; i < totalBytes; i++) {
+    txMsg.data[i + 1] = payload[i];
+  }
+  for (int i = totalBytes + 1; i < 8; i++) {
+    txMsg.data[i] = 0xAA;
   }
 
   // Transmit CAN frame
@@ -626,8 +640,11 @@ void processCommand(String cmd) {
   while (millis() - startMs < elmTimeoutMs) {
     twai_message_t rxMsg;
     if (twai_receive(&rxMsg, pdMS_TO_TICKS(10)) == ESP_OK) {
-      // Filter for expected ECU response (e.g. 0x7E8) or accept functional responses
-      if (rxMsg.identifier == receiveHeader || (rxMsg.identifier >= 0x7E8 && rxMsg.identifier <= 0x7EF)) {
+      // Filter for expected ECU response (ATCRA) or accept functional OBD responses (0x7E8-0x7EF) when cleared
+      bool matches = (receiveHeader != 0)
+        ? (rxMsg.identifier == receiveHeader)
+        : (rxMsg.identifier >= 0x7E8 && rxMsg.identifier <= 0x7EF);
+      if (matches) {
         receivedAny = true;
         if (headersEnabled) {
           char hdrBuf[8];
@@ -670,9 +687,10 @@ void enterLowPowerSleep() {
   twai_stop();
   twai_driver_uninstall();
 
-  // Configure wake up: Pin 5 (CAN RX) falling edge or 10s timer
-  esp_sleep_enable_ext0_wakeup(CAN_RX_PIN, 0); // Wake on CAN bus activity
-  esp_sleep_enable_timer_wakeup(10 * 1000000ULL); // Wake every 10s to check battery
+  // Note: GPIO 5 is NOT an RTC GPIO on ESP32 so esp_sleep_enable_ext0_wakeup(GPIO_NUM_5, 0)
+  // is invalid on ESP-WROOM-32. Use timer wake-up here (or move CAN_RX_PIN to an RTC GPIO such
+  // as GPIO 32/33 if you want hardware CAN-edge ext0 wake-up).
+  esp_sleep_enable_timer_wakeup(10 * 1000000ULL); // Wake every 10s to check battery/CAN activity
 
   digitalWrite(LED_STATUS_PIN, LOW);
   esp_deep_sleep_start();
@@ -730,6 +748,17 @@ void setup() {
 }
 
 void loop() {
+  // Drain queued BLE command outside the GATT callback context
+  if (pendingCommandReady) {
+    String cmdToRun;
+    portENTER_CRITICAL(&cmdMux);
+    cmdToRun = pendingCommand;
+    pendingCommand = "";
+    pendingCommandReady = false;
+    portEXIT_CRITICAL(&cmdMux);
+    processCommand(cmdToRun);
+  }
+
   // Disconnection handling & restart advertising
   if (!deviceConnected && oldDeviceConnected) {
     delay(500);
@@ -853,4 +882,4 @@ Once bench testing passes, you are ready to test on your car:
 | **Dashboard throws warning lights (ABS/ESC) when plugged in!** | **120Ω resistor R2 was NOT removed** or CAN baud rate is wrong | **Unplug immediately!** Desolder resistor R2 on the SN65HVD230 module. Ensure firmware is configured for 500 kbps (`TWAI_TIMING_CONFIG_500KBITS`). |
 | **Adapter resets or brownouts when vehicle engine starts** | Cranking voltage dip drops below buck converter threshold | Add a larger 220µF to 470µF 35V low-ESR electrolytic capacitor across buck converter `IN+` and `IN-`. |
 | **Battery reading shows 0.0V or incorrect voltage** | Voltage divider resistor values or ADC pin wiring incorrect | Verify 100kΩ resistor is connected to +12V rail and 10kΩ to GND. Verify center tap is connected to GPIO 34. Check `ADC_CALIBRATION_FACTOR` in firmware. |
-| **Long coding reads fail halfway through** | Buffer overrun on standard dongles | Ensure you are running our provided ESP32 firmware which allocates 32-message TX and 64-message RX queues in TWAI silicon. |
+| **Long coding or multi-frame UDS returns `ERR: MULTIFRAME ISO-TP NOT SUPPORTED`** | Experimental sketch is single-frame (<= 7 bytes) only | Multi-frame ISO-TP segmentation/reassembly is not implemented in this proof-of-concept firmware. Use a commercial STN/vLinker/OBDLink adapter for UDS Long Coding reads/writes. |

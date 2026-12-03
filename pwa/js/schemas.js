@@ -314,16 +314,6 @@ export const BUNDLED_SCHEMAS = {
         "description": "Displays the exact liters/gallons needed to fill fuel tank to capacity in 5-liter increments.",
         "prerequisites": null,
         "verified_on": []
-      },
-      {
-        "id": "seatbelt_chime_warning",
-        "category": "Warnings & Chimes",
-        "byte": 1,
-        "bit": 1,
-        "name": "Seatbelt Acoustic Warning Chime",
-        "description": "Sounds audible chime when driver or passenger seatbelts are unbuckled with vehicle in motion.",
-        "prerequisites": null,
-        "verified_on": []
       }
     ]
   },
@@ -697,16 +687,6 @@ export const BUNDLED_SCHEMAS = {
         "description": "Sweeps speedometer and tachometer needles to maximum position and back upon turning ignition ON.",
         "prerequisites": "Supported instrument cluster revision with multifunction display.",
         "verified_on": []
-      },
-      {
-        "id": "seatbelt_chime_warning",
-        "category": "Warnings & Chimes",
-        "byte": 1,
-        "bit": 1,
-        "name": "Seatbelt Warning Acoustic Chime",
-        "description": "Sounds audible chime when driver seatbelt is unbuckled with vehicle in motion.",
-        "prerequisites": null,
-        "verified_on": []
       }
     ]
   },
@@ -1003,16 +983,6 @@ export const BUNDLED_SCHEMAS = {
         "verified_on": []
       },
       {
-        "id": "seatbelt_chime_warning",
-        "category": "Warnings & Chimes",
-        "byte": 1,
-        "bit": 1,
-        "name": "Seatbelt Acoustic Warning Chime",
-        "description": "Audible chime sounding if driver seatbelt is not buckled above 20 km/h.",
-        "prerequisites": null,
-        "verified_on": []
-      },
-      {
         "id": "digital_speed_mfa",
         "category": "Gauges & Display",
         "byte": 2,
@@ -1043,10 +1013,16 @@ export function toggleBit(byteVal, bitIndex) {
 }
 
 export function hexStringToBytes(hexStr) {
-    const cleaned = hexStr.replace(/\s+/g, "");
+    const cleaned = String(hexStr || '').replace(/\s+/g, '');
+    if (cleaned.length % 2 !== 0) {
+        throw new Error('Invalid hex payload: byte string must have an even number of hexadecimal characters.');
+    }
+    if (cleaned.length > 0 && /[^0-9A-Fa-f]/.test(cleaned)) {
+        throw new Error('Invalid hex payload: contains non-hexadecimal characters.');
+    }
     const bytes = [];
     for (let i = 0; i < cleaned.length; i += 2) {
-        bytes.push(parseInt(cleaned.substr(i, 2), 16));
+        bytes.push(parseInt(cleaned.slice(i, i + 2), 16));
     }
     return new Uint8Array(bytes);
 }
@@ -1086,10 +1062,15 @@ export function computeByteDiff(origBytes, modBytes) {
 
 // --- Feature metadata helpers ---
 export const LIGHTING_REGULATION_NOTICE =
-  'Exterior lighting behaviour is regulated (UNECE Regulation 48 and national lighting regulations such as the UK Road Vehicles Lighting Regulations). ' +
-  'Changing it may make the vehicle non-compliant, fail a roadworthiness test, or affect insurance. Check the rules where the vehicle is used before enabling.';
+  'Exterior lighting, acoustic warnings, and safety-signalling behaviour are regulated (UNECE Regulations 16 & 48, FMVSS, and national roadworthiness rules such as the UK Road Vehicles Lighting Regulations / MOT). ' +
+  'Changing them may make the vehicle non-compliant, fail a roadworthiness inspection, or affect insurance. Check the rules where the vehicle is used before enabling.';
 
-const REGULATED_CATEGORIES = ['Daytime Running Lights', 'Exterior Lighting'];
+const REGULATED_CATEGORIES = [
+  'Daytime Running Lights',
+  'Exterior Lighting',
+  'Warnings & Chimes',
+  'Security & Alarm'
+];
 
 export function isRegulatedFeature(feature) {
   return REGULATED_CATEGORIES.includes(feature?.category);

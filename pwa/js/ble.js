@@ -28,6 +28,38 @@ export class WebBleTransport {
     // Set when a command timed out: the adapter's late reply (always terminated by '>') must be
     // discarded rather than delivered to the next command.
     this._discardNextResponse = false;
+    this._boundDisconnectHandler = () => this._onDisconnected();
+    this._boundNotificationHandler = (event) => this._handleNotification(event);
+  }
+
+  onDisconnect(callback) {
+    this.onDisconnectCallback = typeof callback === 'function' ? callback : null;
+  }
+
+  _clearPendingQueues(reason = 'Bluetooth adapter disconnected.') {
+    const err = new Error(reason);
+    if (this.currentTx) {
+      clearTimeout(this.currentTx.timer);
+      const active = this.currentTx;
+      this.currentTx = null;
+      active.reject(err);
+    }
+    while (this.pendingQueue.length > 0) {
+      const queued = this.pendingQueue.shift();
+      clearTimeout(queued.timer);
+      queued.reject(err);
+    }
+    this.rxBuffer = '';
+    this._discardNextResponse = false;
+  }
+
+  _onDisconnected() {
+    const wasConnected = this.isConnected;
+    this.isConnected = false;
+    this._clearPendingQueues('Bluetooth adapter disconnected.');
+    if (wasConnected && this.onDisconnectCallback) {
+      this.onDisconnectCallback();
+    }
   }
 
   static isSupported() {
@@ -167,12 +199,14 @@ export class WebBleTransport {
 
   async connectDevice(device) {
     if (!device) throw new Error('No Bluetooth device specified.');
+    if (this.device && this.device.removeEventListener) {
+      this.device.removeEventListener('gattserverdisconnected', this._boundDisconnectHandler);
+    }
+    if (this.rxChar && this.rxChar.removeEventListener) {
+      this.rxChar.removeEventListener('characteristicvaluechanged', this._boundNotificationHandler);
+    }
     this.device = device;
-
-    this.device.addEventListener('gattserverdisconnected', () => {
-      this.isConnected = false;
-      if (this.onDisconnectCallback) this.onDisconnectCallback();
-    });
+    this.device.addEventListener('gattserverdisconnected', this._boundDisconnectHandler);
 
     this.server = await this.device.gatt.connect();
 
@@ -217,11 +251,12 @@ export class WebBleTransport {
       throw new Error('Failed to locate compatible OBD-II serial GATT service on the selected Bluetooth device.');
     }
 
-    // Subscribe to RX notifications
+    // Subscribe to RX notifications (remove first to prevent duplicate listeners on reconnect)
     await this.rxChar.startNotifications();
-    this.rxChar.addEventListener('characteristicvaluechanged', (event) => {
-      this._handleNotification(event);
-    });
+    if (this.rxChar.removeEventListener) {
+      this.rxChar.removeEventListener('characteristicvaluechanged', this._boundNotificationHandler);
+    }
+    this.rxChar.addEventListener('characteristicvaluechanged', this._boundNotificationHandler);
 
     this.isConnected = true;
 
@@ -364,9 +399,16 @@ export class WebBleTransport {
   }
 
   async disconnect() {
-    if (this.device && this.device.gatt.connected) {
+    if (this.rxChar && this.rxChar.removeEventListener) {
+      this.rxChar.removeEventListener('characteristicvaluechanged', this._boundNotificationHandler);
+    }
+    if (this.device && this.device.removeEventListener) {
+      this.device.removeEventListener('gattserverdisconnected', this._boundDisconnectHandler);
+    }
+    if (this.device && this.device.gatt && this.device.gatt.connected) {
       await this.device.gatt.disconnect();
     }
     this.isConnected = false;
+    this._clearPendingQueues('Bluetooth adapter disconnected.');
   }
 }

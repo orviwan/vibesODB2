@@ -1,5 +1,5 @@
 // vibesODB2 Service Worker for Offline PWA Support
-const CACHE_NAME = 'vibesodb2-v29';
+const CACHE_NAME = 'vibesodb2-v30';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -49,6 +49,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  // Strictly intercept same-origin assets only; never intercept external requests.
+  if (new URL(event.request.url).origin !== self.location.origin) return;
 
   // Network-First for navigation / HTML documents so updates arrive immediately when online
   if (event.request.mode === 'navigate' || event.request.url.endsWith('.html') || event.request.url.endsWith('/')) {
