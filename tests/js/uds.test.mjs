@@ -148,7 +148,28 @@ test('unlisted VAG ODX 24-bit event codes report honestly as VAG decimal events 
   assert.equal(dtcs[0].code, 'VAG 20001');
   assert.equal(dtcs[0].saeCode, null);
   assert.equal(dtcs[0].symptom, null);
-  assert.deepEqual(dtcs[0].causes, []);
-  assert.deepEqual(dtcs[0].fixes, []);
+  assert.equal(dtcs[0].causes.length, 0);
+  assert.equal(dtcs[0].fixes.length, 0);
+});
+
+test('readModuleDTCs on Engine (0x01) surfaces Mode 0A Permanent DTCs and full 8-bit statusDecoded flags', async () => {
+  const t = new FakeTransport({
+    '19 02 09': '59 02 CF 02 99 00 AF',
+    '03': '43 00',
+    '07': '47 00',
+    '0A': '4A 01 04 20'
+  });
+  const uds = new UdsClient(t);
+  const dtcs = await uds.readModuleDTCs('0x01');
+
+  const p0299 = dtcs.find(d => d.code === 'P0299');
+  assert.ok(p0299, 'expected P0299 from UDS');
+  assert.equal(p0299.statusDecoded?.warningIndicatorRequested, true);
+  assert.equal(p0299.statusDecoded?.confirmedDTC, true);
+
+  const p0420 = dtcs.find(d => d.code === 'P0420');
+  assert.ok(p0420, 'expected permanent P0420 from Mode 0A');
+  assert.equal(p0420.isPermanent, true);
+  assert.equal(p0420.protocol, 'OBD-II Mode 0A');
 });
 

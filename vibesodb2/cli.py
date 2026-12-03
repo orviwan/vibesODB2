@@ -396,6 +396,115 @@ async def cmd_dtc(args) -> int:
         await transport.disconnect()
 
 
+def cmd_dtc_lookup(args) -> int:
+    """Offline clean-room DTC reference lookup and raw 3-byte UDS/KWP decoder."""
+    import re
+    from vibesodb2.uds.client import _get_dtc_dictionary, decode_dtc_status_byte, decode_uds_dtc_bytes
+
+    db, _ = _get_dtc_dictionary()
+    raw_q = str(getattr(args, "query", "") or "").strip()
+    limit = int(getattr(args, "limit", 15) or 15)
+    raw_status = getattr(args, "status", None)
+    status_line = ""
+    if raw_status:
+        try:
+            sb = int(str(raw_status).strip(), 16)
+            dec_s = decode_dtc_status_byte(sb)
+            flag_labels = [
+                ("warning_indicator_requested", "MIL"),
+                ("confirmed", "Confirmed"),
+                ("test_failed", "Active"),
+                ("pending", "Pending"),
+                ("test_failed_this_operation_cycle", "ThisCycle"),
+                ("test_failed_since_last_clear", "SinceClear"),
+                ("test_not_completed_since_last_clear", "NotTestedSinceClear"),
+                ("test_not_completed_this_operation_cycle", "NotTestedThisCycle"),
+            ]
+            active = [lbl for key, lbl in flag_labels if dec_s.get(key)]
+            flags = ", ".join(active) if active else "None"
+            status_line = f"\nStatus Byte: [magenta]0x{sb & 0xFF:02X}[/magenta] ({flags})"
+        except ValueError:
+            status_line = f"\nStatus Byte: [red]Invalid hex '{raw_status}'[/red]"
+
+    q_upper = raw_q.upper().replace(" ", "")
+    q_lower = raw_q.lower()
+
+    # Raw 6-hex-char 3-byte UDS DTC decode (e.g. 904A15 or 0x904A15)
+    clean_hex = q_upper[2:] if q_upper.startswith("0X") else q_upper
+    if re.fullmatch(r"[0-9A-F]{6}", clean_hex) and not re.fullmatch(r"\d{5}", clean_hex):
+        b0 = int(clean_hex[0:2], 16)
+        b1 = int(clean_hex[2:4], 16)
+        b2 = int(clean_hex[4:6], 16)
+        decoded = decode_uds_dtc_bytes(b0, b1, b2)
+        console.print(
+            Panel(
+                f"[bold cyan]{decoded['formatted_code']}[/bold cyan]  ({decoded['title']})\n"
+                f"Failure Subtype: [yellow]{decoded['failure_type'] or 'None'}[/yellow]"
+                f"{status_line}\n"
+                f"{decoded['meaning'] or 'No bundled guidance for this code.'}",
+                title=f"Raw UDS 3-Byte Decode (0x{clean_hex})",
+                border_style="cyan",
+            )
+        )
+        return 0
+
+    # KWP2000 16384-offset powertrain decimal code (e.g. 16683 -> P0299)
+    resolved_sae = None
+    if re.fullmatch(r"\d{5}", q_upper):
+        dec = int(q_upper, 10)
+        if 16384 < dec < 20480:
+            diff = dec - 16384
+            d1, rem = divmod(diff, 1024)
+            if 0 <= d1 <= 3 and rem <= 999:
+                resolved_sae = f"P{d1}{rem:03d}"
+
+    matches = []
+    for code, entry in db.items():
+        if code == q_upper or (resolved_sae and code == resolved_sae):
+            matches.append((0, code, entry))
+        elif str(entry.get("vagCode", "")).upper() == q_upper:
+            matches.append((1, code, entry))
+        elif code.startswith(q_upper):
+            matches.append((2, code, entry))
+        elif q_lower in entry.get("title", "").lower() or q_lower in entry.get("system", "").lower() or q_lower in entry.get("meaning", "").lower():
+            matches.append((3, code, entry))
+
+    matches.sort(key=lambda item: (item[0], item[1]))
+    if not matches:
+        console.print(f"[yellow]No entries matched '{raw_q}' in the {len(db)}-code clean-room database.[/yellow]")
+        return 0
+
+    table = Table(
+        title=f"Clean-Room DTC Reference ({len(matches)} matches / {len(db)} total codes)",
+        border_style="cyan",
+    )
+    table.add_column("Code", style="bold cyan", no_wrap=True)
+    table.add_column("System", style="dim")
+    table.add_column("Title", style="bold white")
+    table.add_column("Severity", no_wrap=True)
+
+    for _, code, entry in matches[:limit]:
+        sev = entry.get("severity", "warning")
+        sev_markup = {"danger": "[red]HIGH[/red]", "warning": "[yellow]WARN[/yellow]", "info": "[cyan]INFO[/cyan]"}.get(sev, sev)
+        table.add_row(code, entry.get("system", ""), entry.get("title", ""), sev_markup)
+
+    console.print(table)
+    if len(matches) == 1 or matches[0][0] == 0:
+        top_code, top = matches[0][1], matches[0][2]
+        causes_txt = "\n".join(f"  - {c}" for c in top.get("causes", []))
+        fixes_txt = "\n".join(f"  - {f}" for f in top.get("fixes", []))
+        console.print(
+            Panel(
+                f"[bold]{top.get('meaning', '')}[/bold]\n\n"
+                f"[yellow]Common Causes:[/yellow]\n{causes_txt}\n\n"
+                f"[green]Inspection Checks:[/green]\n{fixes_txt}",
+                title=f"{top_code} — {top.get('title', '')}",
+                border_style="blue",
+            )
+        )
+    return 0
+
+
 def cmd_schema(args) -> int:
     loader = SchemaLoader()
 
@@ -646,6 +755,12 @@ def main():
     p_dtc.add_argument("--module", type=str, default="0x09", help="Module address (default: 0x09)")
     p_dtc.add_argument("--clear", action="store_true", help="Clear DTCs on target module")
 
+    # dtc-lookup (offline clean-room reference search & raw UDS decoder)
+    p_lookup = subparsers.add_parser("dtc-lookup", help="Search the offline clean-room DTC database or decode raw 3-byte UDS hex")
+    p_lookup.add_argument("query", type=str, help="DTC code (P0299, 01117, 16683), raw 3-byte hex (904A15), or keyword")
+    p_lookup.add_argument("--status", type=str, default=None, help="Optional ISO 14229-1 DTC status byte in hex (e.g. 0xAF)")
+    p_lookup.add_argument("--limit", type=int, default=15, help="Max results to display (default: 15)")
+
     # schema
     p_schema = subparsers.add_parser("schema", parents=[common_parser], help="Manage and export settings schemas")
     schema_subs = p_schema.add_subparsers(dest="subcommand", required=True)
@@ -698,6 +813,8 @@ def main():
         sys.exit(asyncio.run(cmd_backups(args)))
     elif args.command == "dtc":
         sys.exit(asyncio.run(cmd_dtc(args)))
+    elif args.command == "dtc-lookup":
+        sys.exit(cmd_dtc_lookup(args))
     elif args.command == "schema":
         sys.exit(cmd_schema(args))
     elif args.command == "live":

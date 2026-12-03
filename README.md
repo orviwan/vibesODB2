@@ -18,31 +18,40 @@
 
 👉 **Open the app:** [https://orviwan.github.io/vibesODB2/](https://orviwan.github.io/vibesODB2/)
 
-| Live Dashboard | Multi-Module Auto-Scan | Feature Coding | Service | Backups | Byte Matrix |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <a href="docs/images/pwa_mobile_cockpit.png"><img src="docs/images/pwa_mobile_cockpit.png" width="180" alt="Live Dashboard" /></a> | <a href="docs/images/pwa_mobile_dtcs.png"><img src="docs/images/pwa_mobile_dtcs.png" width="180" alt="Multi-Module Auto-Scan" /></a> | <a href="docs/images/pwa_mobile_coding.png"><img src="docs/images/pwa_mobile_coding.png" width="180" alt="Feature Coding" /></a> | <a href="docs/images/pwa_mobile_service.png"><img src="docs/images/pwa_mobile_service.png" width="180" alt="Service" /></a> | <a href="docs/images/pwa_mobile_backups.png"><img src="docs/images/pwa_mobile_backups.png" width="180" alt="Backups" /></a> | <a href="docs/images/pwa_mobile_matrix.png"><img src="docs/images/pwa_mobile_matrix.png" width="180" alt="Byte Matrix" /></a> |
+| Live Dashboard | Multi-Module Auto-Scan | Code Library & Decoder | Feature Coding | Readiness & Service | Byte Matrix | Backups |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| <a href="docs/images/pwa_mobile_cockpit.png"><img src="docs/images/pwa_mobile_cockpit.png" width="145" alt="Live Dashboard" /></a> | <a href="docs/images/pwa_mobile_dtcs.png"><img src="docs/images/pwa_mobile_dtcs.png" width="145" alt="Multi-Module Auto-Scan" /></a> | <a href="docs/images/pwa_mobile_explorer.png"><img src="docs/images/pwa_mobile_explorer.png" width="145" alt="Clean-Room Code Library and Raw Byte Decoder" /></a> | <a href="docs/images/pwa_mobile_coding.png"><img src="docs/images/pwa_mobile_coding.png" width="145" alt="Feature Coding" /></a> | <a href="docs/images/pwa_mobile_service.png"><img src="docs/images/pwa_mobile_service.png" width="145" alt="Readiness and Service" /></a> | <a href="docs/images/pwa_mobile_matrix.png"><img src="docs/images/pwa_mobile_matrix.png" width="145" alt="Byte Matrix" /></a> | <a href="docs/images/pwa_mobile_backups.png"><img src="docs/images/pwa_mobile_backups.png" width="145" alt="Backups" /></a> |
 
 ---
 
 ## What it does
 
 ### 1. Live dashboard and telemetry scope
-Standard OBD-II (SAE J1979 Mode 01) polling with a fast loop for speed and RPM and slower loops for temperatures, boost, load, fuel rate and battery voltage. Live graphing and CSV export of a driving session. Optional screen wake lock. Diesel particulate filter values are requested from manufacturer-specific identifiers when the standard PID is not answered.
+Standard OBD-II (SAE J1979 Mode 01) polling with a fast loop for speed, RPM, boost and throttle and slower loops for fuel trims (STFT/LTFT), ignition timing advance, barometric pressure, ambient air, oil/coolant/intake/exhaust temperatures, fuel rate and battery voltage. Includes session peak-hold markers, a HiDPI multi-channel telemetry scope with toggleable traces and CSV export, optional screen wake lock, and a **Dark Carbon / Daylight Garage** theme toggle with a thumb-friendly mobile bottom dock. Diesel particulate filter values are requested from manufacturer-specific identifiers when the standard PID is not answered.
 
-### 2. Feature coding (long coding)
-Reads the current coding from the selected module, decodes it against a bundled schema of byte/bit switches, and lets you toggle a feature. Every write goes through the audited path described below and is verified by reading the coding back. Features are grouped by category with Active / Disabled filters, and each one shows whether it has been **verified on a real vehicle**. Exterior lighting options carry a road-legal warning.
+### 2. Multi-module fault-code scan & 1,646+ clean-room code library
+Scans the modules whose CAN addresses this project has verified (engine, gearbox, ABS, climate, central electrics, airbag, cluster, gateway, steering), reads part numbers and fault codes using UDS service `0x19` (plus physical-header OBD-II Modes `03` Confirmed, `07` Pending, and `0A` Permanent on engine and gearbox ECUs), and decodes all 8 ISO 14229-1 DTC status bits alongside ~95 ISO 14229-1 failure-type bytes (FTB) and ~60 VAG KWP symptom codes.
 
-### 3. Multi-module fault-code scan
-Scans the modules whose CAN addresses this project has verified (engine, gearbox, ABS, climate, central electrics, airbag, cluster, gateway, steering), reads part numbers and fault codes using UDS service `0x19` (plus physical-header OBD-II Mode `03`/`07` on engine and gearbox ECUs), decodes SAE J2012 `P`/`B`/`C`/`U` codes with ISO 14229 failure-type bytes alongside VAG five-digit decimal codes, and matches them against a bundled offline reference dictionary (`pwa/data/dtcs.json`). Listed codes show plain-English reference guidance and inspection checks; unlisted codes show an honest structural byte decode without fabricated causes, plus one-click copy and optional local browser import of your own custom JSON dictionary. Fault memory can be cleared per module or across all scanned modules. A KWP2000-style fallback (`0x18`) is attempted only over ISO-TP; it is experimental and does not implement TP2.0.
+All codes are resolved completely offline against a **clean-room 1,646+ entry reference dictionary** (`pwa/data/dtcs.json`) written in original prose covering SAE J2012 `P0`/`P2`/`P34`/`P0A` (Hybrid/EV), `B0` (SRS), `C0` (ABS/ESP), `U0` (CAN/LIN), VAG manufacturer codes (`P1`/`P30`–`P33`/`B1`/`B2`/`C1`/`U1`), and VAG 5-digit decimal codes. The **Code Library & Decoder** view lets you search all 1,646+ entries offline, decode raw 3-byte UDS hex (e.g. `90 4A 15` → `B104A-15`), cross-reference KWP2000 16384-offset numbers (e.g. `16683` → `P0299`), inspect FTB/symptom tables, and store your own browser-local custom codes. Unlisted codes show an honest structural byte decode without fabricated causes. Fault memory can be cleared per module or across all scanned modules, and reports support one-click VIN redaction. A KWP2000-style fallback (`0x18`) is attempted only over ISO-TP; it is experimental and does not implement TP2.0.
 
-### 4. Service
-Reads the standard OBD-II odometer PID (`01 A6`) where the engine ECU supports it. Service-interval resets, battery registration, parking-brake service mode and one-click adaptations were **removed** from this release because their identifiers had not been verified on any vehicle. See [docs/REMOVED_FEATURES.md](docs/REMOVED_FEATURES.md) for what it takes to bring one back.
+### 3. Feature coding (long coding) & Byte Matrix
+Reads the current coding from the selected module, decodes it against a bundled schema of byte/bit switches, and lets you search, filter (Active / Disabled / Unsupported), jump directly from any feature coordinate to its byte in the **Byte Matrix**, and toggle a feature. Every write goes through the audited path described below and is verified by reading the coding back. Each option shows whether it has been **Verified** or **Unverified** on a real vehicle, and exterior lighting options carry a road-legal warning. The Byte Matrix marks schema-mapped bytes and displays per-bit annotations alongside binary/decimal readouts.
+
+### 4. Readiness & Service (strictly standardized SAE J1979 read-only diagnostics)
+Provides read-only standardized OBD-II inspections without unverified manufacturer writes:
+* **I/M Emissions Readiness (`01 01`)**: MIL status, emission DTC count, spark vs. compression (diesel DPF/NOx/SCR) readiness monitors, plus distance/warm-ups since last DTC clear (`01 21`, `01 30`, `01 31`, `01 4D`).
+* **Freeze Frame Snapshot (`Mode 02`)**: triggering DTC and frozen engine operating parameters captured when the fault set.
+* **ECU Calibration & CVN (`Mode 09`)**: Calibration ID (`09 04`), Calibration Verification Number (`09 06`), and ECU Name (`09 0A`).
+* **Supported Mode 01 PIDs (`01 00`–`01 A0`)**: enumerates every live sensor PID supported by the engine ECU.
+* **Standard OBD-II Odometer (`01 A6`)**: reads the standardized odometer PID where supported.
+
+Service-interval resets, battery registration, parking-brake service mode and one-click adaptations remain **removed** because their identifiers have not been verified on a real vehicle. See [docs/REMOVED_FEATURES.md](docs/REMOVED_FEATURES.md) for what it takes to bring one back.
 
 ### 5. Backups
-A snapshot of the current coding is stored in the browser before every write and on first read. Snapshots are grouped by VIN, can be tagged with a registration for fleet or family use, exported and imported as JSON, and restored only to the same VIN and module they came from. Browser storage is not permanent: export your snapshots.
+A snapshot of the current coding is stored in the browser before every write and on first read. Snapshots are grouped by VIN, can be tagged with a registration plate for fleet or family use, inspected with a byte/bit diff table, exported and imported as JSON, and restored only to the same VIN and module they came from. Browser storage is not permanent: export your snapshots.
 
 ### 6. Vehicle simulator
-A built-in virtual vehicle lets you try every screen with no hardware. Add `?sim=1` to the URL or use the Simulator button. The simulator behaves like a real bus: requests on unknown or broadcast headers are not answered by a module.
+A built-in virtual vehicle lets you try every screen with no hardware across four profiles — including a Transporter T5 (KWP2000), Transporter T5.1 (PQ25 UDS), Golf Mk7 (MQB UDS), and Golf Mk7.5 (24-bit ODX faults + all-zero adaptation-only BCM write lock). Add `?sim=1` to the URL or use the **Sim** button, and switch ignition/engine states or inject test faults live from the simulator control bar. The simulator behaves like a real bus: requests on unknown or broadcast headers are not answered by a module, and ignition OFF returns `NO DATA`.
 
 ---
 

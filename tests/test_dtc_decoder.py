@@ -7,7 +7,13 @@ import pytest
 from vibesodb2.adapter.elm327 import ELM327Adapter
 from vibesodb2.sim.transport import SimulatedTransport
 from vibesodb2.sim.vehicle import SimulatedDTC, SimulatedVehicle
-from vibesodb2.uds.client import UDSClient, decode_uds_dtc_bytes, encode_sae_dtc_hex
+from vibesodb2.uds.client import (
+    UDSClient,
+    _UDS_FTB_LABELS,
+    decode_dtc_status_byte,
+    decode_uds_dtc_bytes,
+    encode_sae_dtc_hex,
+)
 
 
 def test_encode_and_decode_sae_j2012_dtc_bytes():
@@ -87,4 +93,48 @@ def test_python_vag_odx_24bit_event_decoding_and_honest_unlisted():
     unlisted = decode_uds_dtc_bytes(0x00, 0x4E, 0x21, module_addr=0x09, odx_name="EV_BCMMQB")
     assert unlisted["formatted_code"] == "VAG 20001"
     assert unlisted["failure_type"] == ""
+
+
+def test_cleanroom_dtc_json_integrity_and_coverage():
+    import json
+    import re
+    from pathlib import Path
+
+    code_re = re.compile(r"^(?:[PCBU][0-3][0-9A-F]{3}|\d{5})$")
+    json_path = Path(__file__).resolve().parent.parent / "pwa" / "data" / "dtcs.json"
+    raw = json.loads(json_path.read_text(encoding="utf-8"))
+    codes = raw["codes"]
+    assert raw["_meta"]["count"] == len(codes)
+    assert len(codes) >= 1500, f"expected >= 1500 clean-room codes, got {len(codes)}"
+
+    forbidden = ("ross-tech", "vcds", "obdeleven", "carista", "autel", "snap-on")
+    valid_sev = {"danger", "warning", "info"}
+    families = set()
+    for code, entry in codes.items():
+        assert code_re.match(code), f"malformed DTC code key: {code!r}"
+        families.add("VAG5" if code[0].isdigit() else code[:2])
+        assert entry.get("title"), f"missing title for {code}"
+        assert entry.get("system"), f"missing system for {code}"
+        assert len(entry.get("meaning", "")) >= 20, f"short meaning for {code}"
+        assert entry.get("severity") in valid_sev, f"invalid severity for {code}"
+        assert isinstance(entry.get("causes"), list) and len(entry["causes"]) >= 1, f"missing causes for {code}"
+        assert isinstance(entry.get("fixes"), list) and len(entry["fixes"]) >= 1, f"missing fixes for {code}"
+        blob = " ".join([entry["title"], entry["meaning"], *entry["causes"], *entry["fixes"]]).lower()
+        for bad in forbidden:
+            assert bad not in blob, f"forbidden vendor term {bad!r} found in {code}"
+
+    for required_prefix in ("P0", "P1", "P2", "P3", "B0", "B1", "C0", "C1", "U0", "U1", "VAG5"):
+        assert required_prefix in families, f"missing family prefix {required_prefix}"
+
+
+def test_python_ftb_catalog_and_status_byte_decoder():
+    assert len(_UDS_FTB_LABELS) >= 80
+    assert "bus off" in _UDS_FTB_LABELS[0x88].lower()
+    st = decode_dtc_status_byte(0xAF)
+    assert st["warning_indicator_requested"] is True
+    assert st["confirmed"] is True
+    assert st["pending"] is True
+    assert st["test_failed"] is True
+    assert st["test_not_completed_since_last_clear"] is False
+
 

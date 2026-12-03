@@ -57,3 +57,17 @@ def test_schema_apply_feature():
     assert get_bit(buf, 3, 4) is True
     bcm_schema.apply_feature(buf, "teardrop_wipe_front", False)
     assert get_bit(buf, 3, 4) is False
+
+
+def test_mqb_bcm_schema_has_full_parity_with_pwa():
+    loader = SchemaLoader()
+    mqb = loader.get_schema(module_address="0x09", platform="MQB")
+    assert mqb is not None
+    assert len(mqb.features) == 23
+    ids = {f.id for f in mqb.features}
+    assert "drl_standard_active" in ids
+    assert "comfort_windows_remote" in ids
+    assert "footwell_ambient_lighting" in ids
+    for f in mqb.features:
+        assert f.verified_on == []
+

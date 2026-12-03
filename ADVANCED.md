@@ -81,11 +81,16 @@ vibesODB2 uses a modular, decoupled architecture separating hardware communicati
 * **SecurityAccess (`0x27`)**: not performed. No verified seed/key algorithm is bundled, and sending a login PIN as raw key bytes is wrong and can lock the ECU. The client refuses unless a real key-derivation function is supplied.
 * **Response pending (`0x7F <SID> 0x78`)**: the final message that follows it is used; a lone `0x78` is surfaced as a retryable negative response rather than a hard failure.
 * **Diagnostic Auto-Scan** over the modules whose CAN IDs are marked `verified` in `MODULE_ARBITRATION` (`pwa/js/uds.js`):
-  * **UDS (`0x19 0x02 0x09`)**: Queries confirmed and pending DTC records (3-byte DTC + 1-byte status mask). Distinguishes VAG 24-bit ASAM/ODX manufacturer event numbers on `EV_*` controllers (`0xF19E`) from ISO 14229-1 SAE J2012 `P`/`C`/`B`/`U` + failure-type-byte records and 5-digit VAG body/chassis decimal codes, never fabricating false SAE/FTB labels for unlisted ODX events.
-  * **Physical-header OBD-II (`0x03` / `0x07`)**: Queries confirmed and pending powertrain P-codes directly on physical ECU headers (`7E0` / `7E1`, never `7DF`) for engine (`0x01`) and transmission (`0x02`) modules, deduplicating against `0x19` results.
+  * **UDS (`0x19 0x02 0x09`)**: Queries confirmed and pending DTC records (3-byte DTC + 1-byte ISO 14229-1 status mask). Decodes all 8 ISO 14229-1 status bits (`testFailed`, `testFailedThisOperationCycle`, `pendingDTC`, `confirmedDTC`, `testNotCompletedSinceLastClear`, `testFailedSinceLastClear`, `testNotCompletedThisOperationCycle`, `warningIndicatorRequested` / MIL). Distinguishes VAG 24-bit ASAM/ODX manufacturer event numbers on `EV_*` controllers (`0xF19E`) from ISO 14229-1 SAE J2012 `P`/`C`/`B`/`U` + failure-type-byte records and 5-digit VAG body/chassis decimal codes, never fabricating false SAE/FTB labels for unlisted ODX events.
+  * **Physical-header OBD-II (`0x03` / `0x07` / `0x0A`)**: Queries confirmed (`03`), pending (`07`), and permanent emissions (`0A`) powertrain codes directly on physical ECU headers (`7E0` / `7E1`, never `7DF`) for engine (`0x01`) and transmission (`0x02`) modules, deduplicating against `0x19` results.
   * **KWP2000-style fallback (`0x18 0x00 0xFF 0x00`)**: attempted over ISO-TP only when `0x19` is rejected. This is experimental: VAG's KWP2000 generation uses the TP2.0 transport, which is **not implemented**, so pre-2008 vehicles are not supported. Parses 16-bit VAG 5-digit decimal codes (`DTC = (high << 8) | low`, masking intermittent bit `0x80` on the symptom byte and cross-referencing `16384`-offset powertrain codes to SAE P-codes).
-  * **Failure Subtype & Symptom Decoding**: Decodes ISO 14229-1 FTB electrical/signal failure subtypes (e.g. `0x11` circuit short to ground, `0x15` circuit short to battery or open, `0x29` signal invalid) and VAG KWP symptom codes (`008` implausible signal, `002` lower limit exceeded).
-  * **Offline Reference Dictionary (`pwa/data/dtcs.json` & `pwa/js/dtc_db.js`)**: Original-wording offline reference dictionary cached by the service worker, with honest structural byte-decode fallback for unlisted codes and optional browser-local custom JSON dictionary import (`localStorage`).
+  * **Failure Subtype & Symptom Decoding**: Decodes ~95 ISO 14229-1 FTB electrical/mechanical/signal failure subtypes (synced between `pwa/js/dtc_db.js` and `vibesodb2/uds/client.py`) and ~60 VAG KWP symptom codes.
+  * **Clean-Room Offline Reference Dictionary (`pwa/data/dtcs.json` & `scripts/build_dtc_db.py`)**: Deterministically generated from modular clean-room Python definitions (`scripts/dtc_cleanroom/*`) containing **1,646+ original-prose entries** across SAE J2012 (`P0`/`P2`/`P34`/`P0A` Hybrid HV, `B0` SRS, `C0` ABS/ESP, `U0` CAN/LIN) and VAG-specific (`P1`/`P30`–`P33`/`B1`/`B2`/`C1`/`U1` + 5-digit VAG) codes. Rebuilt via `python3 scripts/build_dtc_db.py`, which enforces strict key validation and scans for forbidden third-party vendor terms. Cached offline by `pwa/sw.js` and searchable via `pwa/js/dtc_explorer.js` and `vibesodb2 dtc-lookup`.
+* **Standardized SAE J1979 Read-Only Diagnostics (`pwa/js/obd_diagnostics.js`)**:
+  * **I/M Emissions Readiness**: Mode `01` PID `01` (bit-level Spark & Compression Ignition monitor decoding) paired with since-clear counters (`01 21`, `01 30`, `01 31`, `01 4D`).
+  * **Freeze Frame Snapshot**: Mode `02` triggering DTC (`02 02 00`) plus frozen RPM, speed, load, coolant temp, MAP, fuel trims, throttle, and timing advance.
+  * **ECU Calibration & CVN**: Mode `09` PIDs `04` (CALID), `06` (CVN), and `0A` (ECU Name).
+  * **Supported Mode 01 PIDs**: Probing bitmasks `01 00`, `01 20`, `01 40`, `01 60`, `01 80`, `01 A0`.
 * **Clear Diagnostic Information (`0x14 FF FF FF` / `0x14 FF 00`)**: Resets DTCs across modules or targets specific ECUs.
 
 ### 2. ISO-TP Network Layer (ISO 15765-2)
@@ -224,10 +229,17 @@ vibesodb2 backups
 # 5. Restore a previous backup snapshot (goes through the same audited write path)
 vibesodb2 backups --mock --restore 1
 
-# 6. Read and clear Diagnostic Trouble Codes (DTCs)
+# 6. Read, clear, and look up Diagnostic Trouble Codes (DTCs)
 vibesodb2 dtc --mock
 vibesodb2 dtc --mock --clear
 vibesodb2 dtc --mac "AA:BB:CC:11:22:33" --module 0x15 --clear
+vibesodb2 dtc-lookup P0299
+vibesodb2 dtc-lookup 16683
+vibesodb2 dtc-lookup "90 4A 15" --status 0xAF
+vibesodb2 dtc-lookup turbo --limit 10
+
+# Rebuild the deterministic clean-room DTC database after editing scripts/dtc_cleanroom/
+python3 scripts/build_dtc_db.py
 
 # 7. List, add custom settings, and export schemas to share with the community
 vibesodb2 schema list

@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
 Automated Screenshot Capture Engine for vibesODB2 via Chrome DevTools Protocol (CDP).
-Captures high-resolution, pixel-perfect screenshots of:
-- Live Dashboard
-- Schema-Driven Feature Coding (23 features, categories, active/disabled filters)
-- Interactive Byte Matrix
-- Service & Maintenance Tools (SRI, Battery Registration, EPB, Mileage)
-- Diagnostic Trouble Codes (DTCs) Scanner
-- Safety Audit Guardrail Modal
-- Terminal Live Telemetry HUD
+Captures high-resolution, pixel-perfect mobile (430x932 @ 2x) and desktop (1280x820 @ 2x)
+screenshots of the overhauled PWA:
+- Live Dashboard (Dark Carbon + Daylight Garage + Desktop)
+- Fault Code Auto-Scan (with expanded clean-room knowledge drawer & 8-bit status pills)
+- Offline Clean-Room Code Library & Raw 3-Byte UDS / KWP Byte Decoder
+- Schema-Driven Feature Coding
+- Interactive Byte Matrix (with mapped-byte dots & schema bit annotations)
+- Readiness & Standard SAE J1979 Service (I/M Readiness populated)
+- Multi-Vehicle Pre-Write Backups & Snapshots
+- 7-Point Pre-Write Safety Audit Native <dialog>
 """
 
 import asyncio
@@ -31,7 +33,14 @@ PWA_DIR = PROJECT_ROOT / "pwa"
 OUTPUT_DIR = PROJECT_ROOT / "docs" / "images"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-CHROME_BIN = shutil.which("google-chrome") or "/usr/local/bin/google-chrome"
+CHROME_BIN = (
+    shutil.which("google-chrome")
+    or shutil.which("google-chrome-stable")
+    or shutil.which("chromium-browser")
+    or shutil.which("chromium")
+    or "/usr/bin/google-chrome"
+    or "/usr/local/bin/google-chrome"
+)
 
 
 async def send_cdp(ws, msg_id: int, method: str, params: dict = None):
@@ -48,183 +57,320 @@ async def send_cdp(ws, msg_id: int, method: str, params: dict = None):
 
 async def capture_cdp_screens(port: int = 8139):
     cdp_port = 9255
-    chrome_proc = subprocess.Popen([
-        CHROME_BIN,
-        "--headless=new",
-        f"--remote-debugging-port={cdp_port}",
-        "--no-sandbox",
-        "--disable-gpu",
-        "--window-size=430,932"
-    ])
-    await asyncio.sleep(1.5)
+    chrome_env = {
+        **os.environ,
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/dev/null",
+        "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/dev/null",
+    }
+    chrome_proc = subprocess.Popen(
+        [
+            CHROME_BIN,
+            "--headless=new",
+            f"--remote-debugging-port={cdp_port}",
+            "--no-sandbox",
+            "--disable-gpu",
+            "--disable-dev-shm-usage",
+            "--window-size=430,932",
+        ],
+        env=chrome_env,
+    )
 
     try:
-        req = urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json")
-        tabs = json.loads(req.read().decode("utf-8"))
-        page_tab = [t for t in tabs if t.get("type") == "page"][0]
-        ws_url = page_tab["webSocketDebuggerUrl"]
+        ws_url = None
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            await asyncio.sleep(0.4)
+            try:
+                req = urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json", timeout=2)
+                tabs = json.loads(req.read().decode("utf-8"))
+                page_tab = [t for t in tabs if t.get("type") == "page"]
+                if page_tab:
+                    ws_url = page_tab[0]["webSocketDebuggerUrl"]
+                    break
+            except Exception:
+                continue
+
+        if not ws_url:
+            raise RuntimeError("Headless Chrome failed to bind to CDP port.")
 
         async with websockets.connect(ws_url) as ws:
             msg_id = 1
+
+            async def eval_js(expr: str, await_promise: bool = False):
+                nonlocal msg_id
+                res = await send_cdp(ws, msg_id, "Runtime.evaluate", {
+                    "expression": expr,
+                    "returnByValue": True,
+                    "awaitPromise": await_promise,
+                })
+                msg_id += 1
+                return res
+
+            async def snap(filename: str):
+                nonlocal msg_id
+                res = await send_cdp(ws, msg_id, "Page.captureScreenshot")
+                msg_id += 1
+                out_path = OUTPUT_DIR / filename
+                out_path.write_bytes(base64.b64decode(res["result"]["data"]))
+                print(f"✓ Captured: {out_path.name} ({os.path.getsize(out_path):,} bytes)")
+
             await send_cdp(ws, msg_id, "Page.enable")
             msg_id += 1
 
-            # -------------------------------------------------------------
-            # 1. MOBILE CAPTURES (430 x 932)
-            # -------------------------------------------------------------
-            # Emulate modern mobile device (iPhone 14 / Pixel 8: 430 x 932 @ 2x)
+            # Mobile viewport (430 x 932 @ 2x)
             await send_cdp(ws, msg_id, "Emulation.setDeviceMetricsOverride", {
                 "width": 430,
                 "height": 932,
                 "deviceScaleFactor": 2,
-                "mobile": True
+                "mobile": True,
             })
             msg_id += 1
 
-            # Set mobile user agent to prevent desktop Linux warning banner
             await send_cdp(ws, msg_id, "Emulation.setUserAgentOverride", {
                 "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.6613.88 Mobile Safari/537.36",
-                "platform": "Android"
+                "platform": "Android",
             })
             msg_id += 1
 
-            # Navigate to local PWA server
-            await send_cdp(ws, msg_id, "Page.navigate", {"url": f"http://127.0.0.1:{port}/index.html"})
+            await send_cdp(ws, msg_id, "Page.navigate", {
+                "url": f"http://127.0.0.1:{port}/index.html?sim=1&profile=transporter_t51&engine=off"
+            })
             msg_id += 1
-            await asyncio.sleep(1.8)
+            await asyncio.sleep(2.4)
+
+            # Wait for simulator handshake to complete
+            for _ in range(20):
+                res = await eval_js("!!(window.app && window.app.bleTransport?.isConnected && !window.app.isBusBusy)")
+                if res.get("result", {}).get("result", {}).get("value"):
+                    break
+                await asyncio.sleep(0.3)
 
             # -------------------------------------------------------------
-            # A. Digital Cockpit (with realistic live driving telemetry)
+            # A. Live Dashboard (Mobile Dark Carbon)
             # -------------------------------------------------------------
-            await send_cdp(ws, msg_id, "Runtime.evaluate", {"expression": """
-                window.__VIBES_APP__.switchTab('tab-cockpit', false);
-                window.__VIBES_APP__.renderTelemetry({
-                    vehicle_speed_kmh: 78,
-                    engine_rpm: 2850,
-                    engaged_gear: '4',
-                    boost_pressure_bar: 1.18,
-                    throttle_position_pct: 48,
-                    engine_load_pct: 62,
-                    coolant_temp_c: 90.0,
-                    intake_air_temp_c: 24.0,
-                    exhaust_gas_temp_c: 440.0,
-                    dpf_soot_load_g: 12.8,
-                    fuel_rail_pressure_bar: 1350.0,
-                    battery_voltage: 14.1
-                });
-                window.__VIBES_APP__.renderHz(38.4);
-                const notice = document.getElementById('cockpit-ble-notice');
-                if (notice) notice.style.display = 'none';
-            """})
-            msg_id += 1
-            await asyncio.sleep(0.5)
-            res = await send_cdp(ws, msg_id, "Page.captureScreenshot")
-            msg_id += 1
-            out_cockpit = OUTPUT_DIR / "pwa_mobile_cockpit.png"
-            out_cockpit.write_bytes(base64.b64decode(res["result"]["data"]))
-            print(f"✓ Captured: {out_cockpit.name} ({os.path.getsize(out_cockpit):,} bytes)")
-
-            # -------------------------------------------------------------
-            # B. Feature Coding (with compatibility filters and badges)
-            # -------------------------------------------------------------
-            await send_cdp(ws, msg_id, "Runtime.evaluate", {"expression": """
-                window.__VIBES_APP__.switchTab('tab-coding', false);
-                window.__VIBES_APP__.renderFeatureList();
-            """})
-            msg_id += 1
-            await asyncio.sleep(0.5)
-            res = await send_cdp(ws, msg_id, "Page.captureScreenshot")
-            msg_id += 1
-            out_coding = OUTPUT_DIR / "pwa_mobile_coding.png"
-            out_coding.write_bytes(base64.b64decode(res["result"]["data"]))
-            print(f"✓ Captured: {out_coding.name} ({os.path.getsize(out_coding):,} bytes)")
-
-            # -------------------------------------------------------------
-            # C. Service (standard OBD-II odometer)
-            # -------------------------------------------------------------
-            await send_cdp(ws, msg_id, "Runtime.evaluate", {"expression": "window.__VIBES_APP__.switchTab('tab-service', false)"})
-            msg_id += 1
-            await asyncio.sleep(0.5)
-            res = await send_cdp(ws, msg_id, "Page.captureScreenshot")
-            msg_id += 1
-            out_service = OUTPUT_DIR / "pwa_mobile_service.png"
-            out_service.write_bytes(base64.b64decode(res["result"]["data"]))
-            print(f"✓ Captured: {out_service.name} ({os.path.getsize(out_service):,} bytes)")
-
-            # -------------------------------------------------------------
-            # D. Interactive Byte Matrix Buffer
-            # -------------------------------------------------------------
-            await send_cdp(ws, msg_id, "Runtime.evaluate", {"expression": "window.__VIBES_APP__.switchTab('tab-matrix', false)"})
-            msg_id += 1
-            await asyncio.sleep(0.5)
-            res = await send_cdp(ws, msg_id, "Page.captureScreenshot")
-            msg_id += 1
-            out_matrix = OUTPUT_DIR / "pwa_mobile_matrix.png"
-            out_matrix.write_bytes(base64.b64decode(res["result"]["data"]))
-            print(f"✓ Captured: {out_matrix.name} ({os.path.getsize(out_matrix):,} bytes)")
-
-            # -------------------------------------------------------------
-            # E. Fault Code Scanner (DTCs & Auto-Scan with Knowledge Drawer)
-            # -------------------------------------------------------------
-            await send_cdp(ws, msg_id, "Runtime.evaluate", {"expression": """
-                (async () => {
-                    window.__VIBES_APP__.switchTab('tab-dtcs', false);
-                    await window.__VIBES_APP__.runDtcAutoScan(false);
-                    // Expand the first accordion drawer so 'What it means & suggested fix' is showcased
-                    const btn = document.querySelector('.dtc-drawer-toggle');
-                    if (btn) btn.click();
+            await eval_js("""
+                (() => {
+                    const app = window.__VIBES_APP__;
+                    app.telemetryEngine.stop();
+                    app.switchTab('tab-cockpit', false);
+                    localStorage.setItem('vibesodb2_reg_WV1ZZZ7EZEH012345', 'T51 VAG');
+                    app.updateVehicleRegUI();
+                    // Seed realistic multi-channel scope waveform history, finishing on strong cruising readout
+                    app.graphHistory = [];
+                    for (let i = 0; i < 64; i++) {
+                        const t = i / 63;
+                        const isLast = i === 63;
+                        const rpm = isLast ? 2850 : (1450 + Math.sin(t * 3.8) * 650 + t * 1250);
+                        const spd = isLast ? 78 : (42 + Math.sin(t * 2.4) * 14 + t * 32);
+                        app.renderTelemetry({
+                            vehicle_speed_kmh: spd,
+                            engine_rpm: rpm,
+                            engaged_gear: rpm > 2400 ? '4' : '3',
+                            boost_pressure_bar: isLast ? 1.18 : (0.45 + Math.max(0, Math.sin(t * 3.8)) * 0.85),
+                            throttle_position_pct: isLast ? 48 : (26 + Math.max(0, Math.sin(t * 3.8)) * 34),
+                            engine_load_pct: isLast ? 62 : (44 + Math.sin(t * 3.8) * 18),
+                            timing_advance_deg: 14.5,
+                            stft_b1_pct: 1.6,
+                            ltft_b1_pct: -0.8,
+                            baro_pressure_kpa: 101,
+                            ambient_temp_c: 18,
+                            coolant_temp_c: 90.0,
+                            oil_temp_c: 96.0,
+                            intake_air_temp_c: 24.0,
+                            exhaust_gas_temp_c: 440.0,
+                            dpf_soot_load_g: 12.8,
+                            dpf_soot_measured_g: 11.4,
+                            dpf_ash_mass_g: 34.2,
+                            fuel_rail_pressure_bar: 1350.0,
+                            battery_voltage: 14.1,
+                            instant_mpg_uk: 48.6,
+                            instant_l_per_100km: 5.8,
+                            fuel_rate_l_per_h: 4.52
+                        });
+                    }
+                    app.renderHz({ hz: 38.4, recordedCount: 1240 });
+                    document.getElementById('sim-quick-bar').style.display = 'none';
+                    document.getElementById('cockpit-dtc-alert').style.display = 'none';
+                    const toast = document.getElementById('toast-banner');
+                    if (toast) toast.style.display = 'none';
+                    window.scrollTo(0, 0);
                 })()
-            """, "awaitPromise": True})
-            msg_id += 1
-            await asyncio.sleep(0.8)
-            res = await send_cdp(ws, msg_id, "Page.captureScreenshot")
-            msg_id += 1
-            out_dtcs = OUTPUT_DIR / "pwa_mobile_dtcs.png"
-            out_dtcs.write_bytes(base64.b64decode(res["result"]["data"]))
-            print(f"✓ Captured: {out_dtcs.name} ({os.path.getsize(out_dtcs):,} bytes)")
+            """)
+            await asyncio.sleep(0.4)
+            await snap("pwa_mobile_cockpit.png")
 
             # -------------------------------------------------------------
-            # F. Multi-Vehicle Grouped Backups & License Plate Tagging
+            # B. Fault Codes Auto-Scan (with expanded clean-room drawer)
             # -------------------------------------------------------------
-            await send_cdp(ws, msg_id, "Runtime.evaluate", {"expression": """
+            await eval_js("""
                 (async () => {
-                    localStorage.setItem('vibesodb2_reg_WV1ZZZ7HZ7H000001', 'AB07 VAN');
-                    localStorage.setItem('vibesodb2_reg_WVWZZZAUZEW012345', 'GL14 VWG');
-                    window.__VIBES_APP__.switchTab('tab-backups', false);
-                    await window.__VIBES_APP__.renderBackupsList();
+                    const app = window.__VIBES_APP__;
+                    app.switchTab('tab-dtcs', false);
+                    app.setDtcViewMode('scan');
+                    await app.runDtcAutoScan(false);
+                    const firstSummary = document.querySelector('.dtc-drawer-toggle');
+                    if (firstSummary) firstSummary.click();
+                    window.scrollTo(0, 0);
                 })()
-            """, "awaitPromise": True})
-            msg_id += 1
-            await asyncio.sleep(0.6)
-            res = await send_cdp(ws, msg_id, "Page.captureScreenshot")
-            msg_id += 1
-            out_backups = OUTPUT_DIR / "pwa_mobile_backups.png"
-            out_backups.write_bytes(base64.b64decode(res["result"]["data"]))
-            print(f"✓ Captured: {out_backups.name} ({os.path.getsize(out_backups):,} bytes)")
+            """, await_promise=True)
+            await asyncio.sleep(0.5)
+            await snap("pwa_mobile_dtcs.png")
 
             # -------------------------------------------------------------
-            # G. Pre-Flash Safety Audit Modal
+            # C. Clean-Room Code Library & Raw 3-Byte UDS Decoder
             # -------------------------------------------------------------
-            await send_cdp(ws, msg_id, "Runtime.evaluate", {"expression": """
-                window.__VIBES_APP__.promptSafetyAudit({
-                    featureName: 'Scandinavian DRL (Rear Tail Lights Active with DRL)',
-                    modifiedBytes: new Uint8Array([0x30, 0xA0, 0x05, 0x00, 0x40, 0x80, 0x00, 0x00, 0x00, 0x01, 0x03, 0x04, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-                });
-            """})
-            msg_id += 1
+            await eval_js("""
+                (async () => {
+                    const app = window.__VIBES_APP__;
+                    app.switchTab('tab-dtcs', false);
+                    app.setDtcViewMode('explorer');
+                    await app.dtcExplorer.init();
+                    app.dtcExplorer.renderRawDecode();
+                    app.dtcExplorer.renderCatalog();
+                    window.scrollTo(0, 0);
+                })()
+            """, await_promise=True)
             await asyncio.sleep(0.5)
-            res = await send_cdp(ws, msg_id, "Page.captureScreenshot")
+            await snap("pwa_mobile_explorer.png")
+
+            # -------------------------------------------------------------
+            # D. Schema-Driven Feature Coding
+            # -------------------------------------------------------------
+            await eval_js("""
+                (() => {
+                    const app = window.__VIBES_APP__;
+                    app.switchTab('tab-coding', false);
+                    app.renderFeatureList();
+                    window.scrollTo(0, 0);
+                })()
+            """)
+            await asyncio.sleep(0.4)
+            await snap("pwa_mobile_coding.png")
+
+            # -------------------------------------------------------------
+            # E. Interactive Byte Matrix (with schema bit annotations)
+            # -------------------------------------------------------------
+            await eval_js("""
+                (() => {
+                    const app = window.__VIBES_APP__;
+                    app.selectedByteIndex = 0;
+                    app.switchTab('tab-matrix', false);
+                    window.scrollTo(0, 0);
+                })()
+            """)
+            await asyncio.sleep(0.4)
+            await snap("pwa_mobile_matrix.png")
+
+            # -------------------------------------------------------------
+            # F. Readiness & Standard OBD-II Service (I/M Readiness Live)
+            # -------------------------------------------------------------
+            await eval_js("""
+                (() => {
+                    const app = window.__VIBES_APP__;
+                    app.switchTab('tab-service', false);
+                    const toast = document.getElementById('toast-banner');
+                    if (toast) toast.style.display = 'none';
+                    document.getElementById('btn-read-readiness').click();
+                    window.scrollTo(0, 0);
+                })()
+            """)
+            for _ in range(20):
+                await asyncio.sleep(0.2)
+                vis = await eval_js("document.getElementById('readiness-results-box')?.style.display === 'block'")
+                if vis.get("result", {}).get("result", {}).get("value"):
+                    break
+            await eval_js("const t = document.getElementById('toast-banner'); if (t) t.style.display = 'none';")
+            await asyncio.sleep(0.25)
+            await snap("pwa_mobile_service.png")
+
+            # -------------------------------------------------------------
+            # G. Multi-Vehicle Grouped Backups & License Plate Tagging
+            # -------------------------------------------------------------
+            await eval_js("""
+                (async () => {
+                    const app = window.__VIBES_APP__;
+                    localStorage.setItem('vibesodb2_reg_WV1ZZZ7EZEH012345', 'T51 VAG');
+                    localStorage.setItem('vibesodb2_reg_WVWZZZAUZHW000001', 'MK7 VWG');
+                    const { saveBackup } = await import('./js/storage.js');
+                    await saveBackup({
+                        vin: 'WVWZZZAUZHW000001',
+                        moduleAddress: '0x09',
+                        did: '0x0600',
+                        featureName: 'Pre-Write Snapshot — Scandinavian DRL',
+                        rawHex: '30A005004080000000010304000001000000000000000000000000000000',
+                        timestamp: new Date(Date.now() - 86400000).toISOString()
+                    });
+                    app.switchTab('tab-backups', false);
+                    await app.renderBackupsList();
+                    window.scrollTo(0, 0);
+                })()
+            """, await_promise=True)
+            await asyncio.sleep(0.5)
+            await snap("pwa_mobile_backups.png")
+
+            # -------------------------------------------------------------
+            # H. 7-Point Pre-Write Safety Audit Native <dialog>
+            # -------------------------------------------------------------
+            await eval_js("""
+                (() => {
+                    const app = window.__VIBES_APP__;
+                    const mod = new Uint8Array(app.currentBytes);
+                    mod[12] = mod[12] ^ 0x01;
+                    app.promptSafetyAudit({
+                        featureName: 'Scandinavian DRL (Rear Tail Lights Active with DRL)',
+                        modifiedBytes: mod
+                    });
+                })()
+            """)
+            await asyncio.sleep(0.4)
+            await snap("pwa_mobile_safety_modal.png")
+
+            # Close modal and capture Daylight Garage Light Theme preview
+            await eval_js("""
+                (() => {
+                    const app = window.__VIBES_APP__;
+                    app.closeModal('modal-safety-audit', true);
+                    app.applyTheme('light', false);
+                    app.switchTab('tab-cockpit', false);
+                    window.scrollTo(0, 0);
+                })()
+            """)
+            await asyncio.sleep(0.4)
+            await snap("pwa_mobile_cockpit_light.png")
+
+            # -------------------------------------------------------------
+            # I. Desktop Cockpit (1280 x 820 @ 2x, Dark Carbon)
+            # -------------------------------------------------------------
+            await send_cdp(ws, msg_id, "Emulation.setDeviceMetricsOverride", {
+                "width": 1280,
+                "height": 820,
+                "deviceScaleFactor": 2,
+                "mobile": False,
+            })
             msg_id += 1
-            out_modal = OUTPUT_DIR / "pwa_mobile_safety_modal.png"
-            out_modal.write_bytes(base64.b64decode(res["result"]["data"]))
-            print(f"✓ Captured: {out_modal.name} ({os.path.getsize(out_modal):,} bytes)")
+            await eval_js("""
+                (() => {
+                    const app = window.__VIBES_APP__;
+                    app.applyTheme('dark', false);
+                    app.switchTab('tab-cockpit', false);
+                    document.getElementById('sim-quick-bar').style.display = 'flex';
+                    app.drawTelemetryChart(null);
+                    window.scrollTo(0, 0);
+                })()
+            """)
+            await asyncio.sleep(0.5)
+            await snap("pwa_desktop_cockpit.png")
 
     finally:
         chrome_proc.terminate()
+        try:
+            chrome_proc.wait(timeout=2.0)
+        except Exception:
+            chrome_proc.kill()
 
 
 def main():
-    print("Capturing fresh vibesODB2 PWA mobile screenshots via Chrome DevTools Protocol (CDP)...")
+    print("Capturing fresh vibesODB2 PWA screenshots via Chrome DevTools Protocol (CDP)...")
     port = 8139
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(PWA_DIR))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
@@ -232,13 +378,13 @@ def main():
     server_thread.start()
 
     try:
-        time.sleep(0.8)
+        time.sleep(0.6)
         asyncio.run(capture_cdp_screens(port))
-        print("\nAll mobile screenshots successfully refreshed and verified!")
+        print("\nAll screenshots successfully refreshed and verified!")
     finally:
         server.shutdown()
+        server.server_close()
 
 
 if __name__ == "__main__":
     main()
-

@@ -3,14 +3,15 @@
 Automated Headless Browser End-to-End Simulation Test for vibesODB2 PWA.
 Uses Chrome DevTools Protocol (CDP) to boot headless Chrome, connect to the
 in-browser Vehicle Simulator, and verify all core features:
-1. Zero JavaScript errors / exceptions on boot.
+1. Zero JavaScript errors / exceptions on boot and across all interactions.
 2. Simulated Bluetooth connection & automated ECU handshake.
 3. Platform detection from VIN.
-4. Live Cockpit telemetry streaming.
-5. Multi-Module Diagnostic Auto-Scan & plain-English knowledge base drawers.
-6. Feature coding tab rendering.
-7. Service tab (standard OBD odometer only) renders.
-8. Backup manager rendering.
+4. Live Cockpit telemetry streaming (RPM, speed, boost, trims, peaks, scope).
+5. Multi-Module Diagnostic Auto-Scan & clean-room knowledge base drawers.
+6. Clean-Room 1,646+ Code Library & Raw 3-Byte UDS / KWP Byte Decoder.
+7. Standardized SAE J1979 Readiness, Freeze Frame, Mode 09 Calibration & Supported PIDs.
+8. 4th profile (Golf Mk7.5 ODX) + adaptation-only all-zero BCM coding lock.
+9. Feature coding tab, Byte Matrix jump, Backups tab, Daylight theme toggle, and zero horizontal overflow.
 """
 
 import asyncio
@@ -81,17 +82,15 @@ async def evaluate_js(ws, msg_id_gen, expr: str):
 
 async def run_pwa_sim_test(http_port: int = 8145, cdp_port: int = 9256):
     print("=================================================================")
-    print("🚀 vibesODB2 PWA Automated Headless End-to-End Simulation Test")
+    print("vibesODB2 PWA Automated Headless End-to-End Simulation Test")
     print("=================================================================")
 
-    # 1. Start local HTTP server
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(PWA_DIR))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", http_port), handler)
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()
     print(f"✓ Local PWA server running at http://127.0.0.1:{http_port}")
 
-    # 2. Launch headless Chrome
     chrome_env = {
         **os.environ,
         "DBUS_SESSION_BUS_ADDRESS": "unix:path=/dev/null",
@@ -115,7 +114,6 @@ async def run_pwa_sim_test(http_port: int = 8145, cdp_port: int = 9256):
     CONSOLE_ERRORS.clear()
 
     try:
-        # Query CDP WebSocket URL with retry loop (allow up to 30s on cold CI runners)
         ws_url = None
         deadline = time.monotonic() + 30.0
         while time.monotonic() < deadline:
@@ -145,12 +143,11 @@ async def run_pwa_sim_test(http_port: int = 8145, cdp_port: int = 9256):
             await send_cdp(ws, next(gen), "Page.enable")
             await send_cdp(ws, next(gen), "Runtime.enable")
 
-            # 3. Navigate to PWA with Simulator enabled (?sim=1&profile=transporter_t5)
             target_url = f"http://127.0.0.1:{http_port}/?sim=1&profile=transporter_t5&engine=running"
             print(f"✓ Navigating headless Chrome to: {target_url}")
             await send_cdp(ws, next(gen), "Page.navigate", {"url": target_url})
 
-            # Step A: Wait for DOM initialisation and the simulator auto-connect handshake
+            # Step A: Wait for DOM initialisation and simulator auto-connect handshake
             is_connected = None
             for _ in range(30):
                 await asyncio.sleep(0.5)
@@ -158,16 +155,12 @@ async def run_pwa_sim_test(http_port: int = 8145, cdp_port: int = 9256):
                 if is_connected:
                     break
             print(f"✓ Simulated BLE connection state: {is_connected}")
-            if not is_connected:
-                state = await evaluate_js(ws, gen, "JSON.stringify({ready: document.readyState, app: typeof window.app, url: location.href})")
-                print(f"  page state: {state}")
-                print(f"  browser errors: {CONSOLE_ERRORS}")
             assert is_connected is True, "Simulated BLE transport failed to connect!"
 
             # Step B: Check detected VIN and Platform
             detected_vin = None
             for _ in range(12):
-                detected_vin = await evaluate_js(ws, gen, "window.app.vin || document.getElementById('display-vehicle-vin')?.textContent")
+                detected_vin = await evaluate_js(ws, gen, "window.app.vin || document.getElementById('info-vehicle-vin')?.textContent")
                 if detected_vin and "WV1" in str(detected_vin):
                     break
                 await asyncio.sleep(0.5)
@@ -181,55 +174,59 @@ async def run_pwa_sim_test(http_port: int = 8145, cdp_port: int = 9256):
             print(f"✓ Live Cockpit Gauges: RPM={rpm_val}, Speed={speed_val}")
             assert rpm_val is not None, "RPM gauge not rendered!"
 
-            # Step D: Test Multi-Module Auto-Scan execution.
-            # Wait until the post-connect setup has released the bus lock and the scan button is enabled.
+            # Step D: Test Multi-Module Auto-Scan execution
             for _ in range(30):
                 idle = await evaluate_js(ws, gen, "!window.app.isBusBusy && !document.getElementById('btn-scan-dtcs')?.disabled")
                 if idle:
                     break
                 await asyncio.sleep(0.5)
             print("✓ Triggering Multi-Module Diagnostic Auto-Scan...")
-            # Record every adapter command during the scan so a wrong header or interleaved
-            # poller shows up in the failure output.
-            await evaluate_js(ws, gen, """
-                (() => { const t = window.app.bleTransport; if (!t.__log) { const orig = t.sendCommand.bind(t); t.__log = [];
-                  t.sendCommand = async (c, ms) => { const r = await orig(c, ms); t.__log.push(c + ' => ' + String(r).slice(0, 24)); return r; }; } })()
-            """)
             await evaluate_js(ws, gen, "window.app.lastDtcScanResults = null; document.getElementById('btn-scan-dtcs')?.click()")
 
-            # Wait for the scan to publish its results
             for _ in range(60):
                 await asyncio.sleep(0.5)
                 done = await evaluate_js(ws, gen, "!!window.app.lastDtcScanResults && !document.getElementById('btn-scan-dtcs')?.disabled")
                 if done:
                     break
 
-            if not done:
-                dbg = await evaluate_js(ws, gen, "JSON.stringify({busy: window.app.isBusBusy, lock: !!window.app._busLock, tIdle: window.app.telemetryEngine._idle, tPaused: window.app.telemetryEngine.isPaused, tRunning: window.app.telemetryEngine.isRunning, hidden: document.hidden, results: !!window.app.lastDtcScanResults, btnDisabled: document.getElementById('btn-scan-dtcs')?.disabled})")
-                print(f"  scan did not complete; app state: {dbg}")
-                print(f"  browser errors: {CONSOLE_ERRORS}")
-
-            # Verify scan results rendered in DOM
             dtc_count_text = await evaluate_js(ws, gen, "document.getElementById('dtc-stat-faults')?.textContent")
             print(f"✓ Diagnostic Auto-Scan completed. Total DTCs found: {dtc_count_text}")
-            if not dtc_count_text or int(dtc_count_text) < 3:
-                log = await evaluate_js(ws, gen, "JSON.stringify((window.app.bleTransport.__log || []).filter(l => !/^01[0-9A-F]{2} /.test(l) && !l.startsWith('ATRV')))")
-                mods = await evaluate_js(ws, gen, "JSON.stringify((window.app.lastDtcScanResults?.modules || []).map(m => [m.address, m.dtcs.length]))")
-                print(f"  modules: {mods}")
-                print(f"  adapter log: {log}")
             assert int(dtc_count_text) >= 3, f"Expected at least 3 DTCs in Transporter T5 profile, found {dtc_count_text}"
 
-            # Step E: Verify plain-English knowledge base drawer and offline dictionary count
+            # Step E: Verify clean-room knowledge base drawer and offline dictionary count (>= 1,500 codes)
             has_drawer = await evaluate_js(ws, gen, "document.body.innerHTML.includes('Generator Terminal DF Load Signal')")
-            print(f"✓ Plain-English Knowledge Base drawer rendered: {has_drawer}")
+            print(f"✓ Clean-room Knowledge Base drawer rendered: {has_drawer}")
             assert has_drawer is True, "DTC knowledge base drawer for 01117 missing!"
 
             badge_text = await evaluate_js(ws, gen, "document.getElementById('dtc-db-count-badge')?.textContent || ''")
             print(f"✓ Offline DTC dictionary badge: {badge_text}")
-            assert "326" in badge_text or "Reference Codes" in badge_text, f"Unexpected DTC badge text: {badge_text}"
+            assert "Reference Codes" in badge_text and ("1,6" in badge_text or "16" in badge_text), f"Unexpected DTC badge text: {badge_text}"
 
-            # Also verify UDS profile (Transporter T5.1) decodes SAE J2012 + FTB (B104A-15) end-to-end
-            await evaluate_js(ws, gen, "window.app.bleTransport.setProfile('transporter_t51'); window.app.lastDtcScanResults = null; document.getElementById('btn-quick-scan-dtcs')?.click()")
+            # Step E2: Verify Clean-Room Code Library & Raw 3-Byte UDS / KWP Decoder
+            await evaluate_js(ws, gen, "document.querySelector('button[data-tab=\"tab-dtcs\"]').click(); document.getElementById('btn-dtc-mode-explorer').click()")
+            await asyncio.sleep(0.4)
+            raw_decoded = await evaluate_js(ws, gen, """
+                (() => {
+                    const out = document.getElementById('raw-dtc-decode-output')?.textContent || '';
+                    return out.includes('B104A-15') && out.includes('MIL');
+                })()
+            """)
+            print(f"✓ Raw 3-Byte UDS + Status Decoder verified (90 4A 15 + 0xAF): {raw_decoded}")
+            assert raw_decoded is True, "Raw UDS decoder failed to decode default 90 4A 15 / 0xAF!"
+
+            kwp_search = await evaluate_js(ws, gen, """
+                (() => {
+                    const inp = document.getElementById('explorer-search-input');
+                    inp.value = '16683';
+                    inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    return (document.getElementById('explorer-results-list')?.textContent || '').includes('P0299');
+                })()
+            """)
+            print(f"✓ Clean-Room Code Library KWP 16384-offset search (16683 -> P0299): {kwp_search}")
+            assert kwp_search is True, "Clean-room explorer failed to resolve KWP 16683 -> P0299!"
+
+            # Step E3: Verify UDS profile (Transporter T5.1) decodes SAE J2012 + FTB (B104A-15) end-to-end
+            await evaluate_js(ws, gen, "window.app.setDtcViewMode('scan'); window.app.bleTransport.setProfile('transporter_t51'); window.app.lastDtcScanResults = null; document.getElementById('btn-quick-scan-dtcs')?.click()")
             for _ in range(40):
                 await asyncio.sleep(0.3)
                 t51_done = await evaluate_js(ws, gen, "!!window.app.lastDtcScanResults && !document.getElementById('btn-quick-scan-dtcs')?.disabled")
@@ -239,32 +236,107 @@ async def run_pwa_sim_test(http_port: int = 8145, cdp_port: int = 9256):
             print(f"✓ UDS SAE+FTB B104A-15 decoded in browser: {has_b104a}")
             assert has_b104a is True, "Expected B104A-15 Rain/Light sensor fault in Transporter T5.1 UDS scan!"
 
+            # Step F: Verify Standardized SAE J1979 Readiness, Freeze Frame, Mode 09 & Supported PIDs
+            print("✓ Testing Readiness & Service tab (Mode 01/02/09)...")
+            await evaluate_js(ws, gen, "document.querySelector('button[data-tab=\"tab-service\"]').click()")
+            await asyncio.sleep(0.2)
+            await evaluate_js(ws, gen, "document.getElementById('btn-read-readiness').click()")
+            for _ in range(25):
+                await asyncio.sleep(0.25)
+                ready_vis = await evaluate_js(ws, gen, "document.getElementById('readiness-results-box')?.style.display === 'block'")
+                if ready_vis:
+                    break
+            readiness_ok = await evaluate_js(ws, gen, "(document.getElementById('readiness-results-box')?.textContent || '').includes('Monitor')")
+            print(f"✓ I/M Emissions Readiness rendered: {readiness_ok}")
+            assert readiness_ok is True, "I/M Emissions Readiness panel failed to render!"
 
-            # Step F: Switch to Feature Coding Tab
+            # Inject P0299 via the simulator quick-bar so Mode 02 Freeze Frame has a triggering DTC
+            await evaluate_js(ws, gen, "document.getElementById('btn-sim-inject-fault').click()")
+            await evaluate_js(ws, gen, "document.getElementById('btn-read-freeze-frame').click()")
+            for _ in range(25):
+                await asyncio.sleep(0.25)
+                ff_vis = await evaluate_js(ws, gen, "document.getElementById('freeze-frame-results-box')?.style.display === 'block'")
+                if ff_vis:
+                    break
+            ff_ok = await evaluate_js(ws, gen, "(document.getElementById('freeze-frame-results-box')?.textContent || '').includes('P0299')")
+            print(f"✓ Simulator fault injection + Mode 02 Freeze Frame rendered: {ff_ok}")
+            assert ff_ok is True, "Mode 02 Freeze Frame panel failed to render triggering DTC!"
+
+            await evaluate_js(ws, gen, "document.getElementById('btn-read-calibration').click()")
+            for _ in range(25):
+                await asyncio.sleep(0.25)
+                cal_vis = await evaluate_js(ws, gen, "document.getElementById('calibration-results-box')?.style.display === 'block'")
+                if cal_vis:
+                    break
+            cal_ok = await evaluate_js(ws, gen, "(document.getElementById('calibration-results-box')?.textContent || '').includes('Calibration ID')")
+            print(f"✓ Mode 09 Calibration & CVN rendered: {cal_ok}")
+            assert cal_ok is True, "Mode 09 Calibration panel failed to render!"
+
+            # Step G: Switch to Feature Coding Tab and Byte Matrix
             print("✓ Switching to Feature Coding tab...")
             await evaluate_js(ws, gen, "document.querySelector('button[data-tab=\"tab-coding\"]').click()")
             features_rendered = await evaluate_js(ws, gen, "document.querySelectorAll('#feature-list-container .feature-item').length")
             print(f"✓ Coding features rendered: {features_rendered} items")
             assert features_rendered > 0, "No coding feature cards rendered!"
 
-            # Step G: Switch to Backups Tab
-            print("✓ Switching to Backups tab...")
+            # Step G2: Test Golf Mk7.5 ODX Profile & Adaptation-Only BCM Lock
+            print("✓ Testing Golf Mk7.5 ODX profile (all-zero BCM write lock + ODX DTCs)...")
+            await evaluate_js(ws, gen, "window.app.startSimulation('golf_mqb_odx', false)")
+            await asyncio.sleep(0.6)
+            adapt_lock = await evaluate_js(ws, gen, """
+                (() => {
+                    window.app.switchTab('tab-coding', false);
+                    return !!document.getElementById('coding-adaptation-only-notice') && !window.app.isWritable;
+                })()
+            """)
+            print(f"✓ Adaptation-only all-zero BCM lock enforced: {adapt_lock}")
+            assert adapt_lock is True, "Expected all-zero BCM coding lock on golf_mqb_odx profile!"
+
+            # Step H: Switch to Backups Tab & Test Daylight Theme Toggle
+            print("✓ Switching to Backups tab & testing Daylight Garage theme toggle...")
             await evaluate_js(ws, gen, "document.querySelector('button[data-tab=\"tab-backups\"]').click()")
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.3)
             backups_tab_active = await evaluate_js(ws, gen, "document.getElementById('tab-backups').classList.contains('active')")
             assert backups_tab_active is True, "Backups tab failed to activate!"
 
-            # Step H: Check for JavaScript exceptions
+            theme_swapped = await evaluate_js(ws, gen, """
+                (() => {
+                    document.getElementById('btn-theme-toggle').click();
+                    const isLight = document.documentElement.dataset.theme === 'light';
+                    document.getElementById('btn-theme-toggle').click();
+                    const isDarkAgain = document.documentElement.dataset.theme === 'dark';
+                    return isLight && isDarkAgain;
+                })()
+            """)
+            print(f"✓ Dark / Daylight theme toggle verified: {theme_swapped}")
+            assert theme_swapped is True, "Theme toggle did not switch data-theme cleanly!"
+
+            # Step I: Mobile viewport horizontal overflow check (430px)
+            await send_cdp(ws, next(gen), "Emulation.setDeviceMetricsOverride", {
+                "width": 430, "height": 932, "deviceScaleFactor": 2, "mobile": True
+            })
+            await asyncio.sleep(0.2)
+            for tab_id in ["tab-cockpit", "tab-dtcs", "tab-coding", "tab-matrix", "tab-service", "tab-backups"]:
+                overflow = await evaluate_js(ws, gen, f"""
+                    (() => {{
+                        window.app.switchTab('{tab_id}', false);
+                        return document.documentElement.scrollWidth - window.innerWidth;
+                    }})()
+                """)
+                assert overflow <= 1, f"Horizontal overflow detected on {tab_id} at 430px: +{overflow}px"
+            print("✓ Zero horizontal overflow verified across all 6 tabs at 430px mobile width")
+
+            # Step J: Check for JavaScript exceptions
             print(f"✓ Checking for uncaught browser errors (errors caught: {len(CONSOLE_ERRORS)})...")
             assert len(CONSOLE_ERRORS) == 0, f"Uncaught browser errors occurred: {CONSOLE_ERRORS}"
 
             print("=================================================================")
-            print("✅ ALL PWA SIMULATOR AUTOMATED END-TO-END TESTS PASSED!")
+            print("ALL PWA SIMULATOR AUTOMATED END-TO-END TESTS PASSED!")
             print("=================================================================")
             return 0
 
     except Exception as exc:
-        print(f"\n❌ PWA SIMULATOR TEST FAILED: {exc}", file=sys.stderr)
+        print(f"\nPWA SIMULATOR TEST FAILED: {exc}", file=sys.stderr)
         import traceback
         traceback.print_exc()
         return 1
