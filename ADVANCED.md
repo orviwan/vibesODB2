@@ -1,8 +1,8 @@
 # vibesODB2 — Advanced Technical Documentation & Developer Guide
 
-This document contains in-depth architectural details, protocol specifications, clean-room fault code generation rules, developer setup instructions, and the unified Python CLI guide for **vibesODB2**.
-
-For the user-facing overview and web app, see [**README.md**](README.md).
+> **Looking for the simple everyday guide?** Start with [**README.md**](README.md) — it explains everything in plain English with zero jargon.
+>
+> This guide is for developers, tinkerers, and contributors who want the underlying car protocols (CAN, ISO-TP, UDS, OBD-II), architecture, clean-room fault code builder, and Python CLI reference.
 
 ---
 
@@ -108,6 +108,8 @@ Launch the virtual vehicle directly via URL query parameters (`?sim=1&profile=<i
 
 ## Protocol & Diagnostics Stack
 
+> **In plain English:** Modern cars contain dozens of small computers ("ECUs") wired together over a shared network called CAN. When vibesODB2 talks to your car, it asks the engine computer standard universal questions (OBD-II) for live gauges and emissions checks, and asks individual VW Group computers specific diagnostic questions (UDS) for fault codes and feature switches.
+
 ### 1. Unified Diagnostic Services (ISO 14229-1 UDS) & KWP2000
 * **Diagnostic Session Control (`0x10`)**: Switches between Default Session (`0x01`) and Extended Diagnostic Session (`0x03`).
 * **TesterPresent**: Background keepalive while a diagnostic operation holds the bus. The CLI sends `0x3E 0x80` (suppressed positive response) every 2000 ms; the PWA sends `0x3E 0x00` every 2500 ms and stops it when the operation releases the bus lock.
@@ -143,6 +145,8 @@ Launch the virtual vehicle directly via URL query parameters (`?sim=1&profile=<i
 ---
 
 ## Clean-Room DTC Database Architecture
+
+> **In plain English:** Instead of copying fault descriptions from paid tools or websites, vibesODB2 builds its own 1,646+ offline fault dictionary from original descriptions written specifically for this project. Both the web app and the Python CLI share the exact same generated JSON file.
 
 To avoid licensing issues and copyright contamination from proprietary tool label files, `pwa/data/dtcs.json` is generated deterministically from clean-room Python modules under `scripts/dtc_cleanroom/`:
 
