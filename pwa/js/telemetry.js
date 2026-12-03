@@ -229,16 +229,24 @@ export class TelemetryEngine {
           const resSoot = await this.transport.sendCommand('017C', 900);
           this.parsePidResponse(resSoot);
 
-          // If generic 017C returned no soot data (typical on VAG TDI EDC17/DCM6.2), query VAG UDS Mode 22 DIDs
+          // If generic 017C returned no soot data (typical on VAG TDI EDC17/DCM6.2),
+          // address physical Engine ECU (7E0 -> 7E8) instead of broadcasting UDS 0x22 on 7DF.
           if (this.latestMetrics.dpf_soot_load_g === null) {
-            const resUdsSoot = await this.transport.sendCommand('22115E', 900);
-            this.parsePidResponse(resUdsSoot);
+            try {
+              await this.transport.setHeader('7E0');
+              if (this.transport.setFilter) await this.transport.setFilter('7E8');
+              const resUdsSoot = await this.transport.sendCommand('22115E', 900);
+              this.parsePidResponse(resUdsSoot);
 
-            const resUdsSootMeas = await this.transport.sendCommand('22115F', 900);
-            this.parsePidResponse(resUdsSootMeas);
+              const resUdsSootMeas = await this.transport.sendCommand('22115F', 900);
+              this.parsePidResponse(resUdsSootMeas);
 
-            const resUdsAsh = await this.transport.sendCommand('22114E', 900);
-            this.parsePidResponse(resUdsAsh);
+              const resUdsAsh = await this.transport.sendCommand('22114E', 900);
+              this.parsePidResponse(resUdsAsh);
+            } finally {
+              await this.transport.setHeader('7DF');
+              if (this.transport.setFilter) await this.transport.setFilter('7E8');
+            }
           }
 
           // Engine Oil Temp (015C), Ambient Temp (0146), Baro (0133), Fuel Trims (0106/0107), Timing (010E)
@@ -575,6 +583,11 @@ export class TelemetryEngine {
       'Boost_Bar',
       'Throttle_Pct',
       'Engine_Load_Pct',
+      'STFT_B1_Pct',
+      'LTFT_B1_Pct',
+      'Timing_Advance_Deg',
+      'Barometric_kPa',
+      'Ambient_Temp_C',
       'Coolant_Temp_C',
       'Oil_Temp_C',
       'IAT_C',
@@ -585,6 +598,20 @@ export class TelemetryEngine {
       'Fuel_Rail_Bar',
       'Battery_Voltage_V'
     ];
+
+    const sanitizeCsvCell = (val) => {
+      if (val === null || val === undefined) return '';
+      if (typeof val === 'number') return Number.isFinite(val) ? String(val) : '';
+      let str = String(val);
+      // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on non-numeric strings
+      if (/^[=+\-@\t\r]/.test(str) && !/^-?\d+(\.\d+)?$/.test(str)) {
+        str = `'${str}`;
+      }
+      if (/[",\r\n]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
 
     const rows = this.recordedSamples.map(s => [
       s.timestamp,
@@ -599,6 +626,11 @@ export class TelemetryEngine {
       s.boost_pressure_bar != null ? s.boost_pressure_bar.toFixed(2) : '',
       s.throttle_position_pct != null ? s.throttle_position_pct.toFixed(1) : '',
       s.engine_load_pct != null ? s.engine_load_pct.toFixed(1) : '',
+      s.stft_b1_pct != null ? s.stft_b1_pct.toFixed(1) : '',
+      s.ltft_b1_pct != null ? s.ltft_b1_pct.toFixed(1) : '',
+      s.timing_advance_deg != null ? s.timing_advance_deg.toFixed(1) : '',
+      s.barometric_kpa != null ? Math.round(s.barometric_kpa) : '',
+      s.ambient_temp_c != null ? Math.round(s.ambient_temp_c) : '',
       s.coolant_temp_c != null ? Math.round(s.coolant_temp_c) : '',
       s.oil_temp_c != null ? Math.round(s.oil_temp_c) : '',
       s.intake_air_temp_c != null ? Math.round(s.intake_air_temp_c) : '',
@@ -608,7 +640,7 @@ export class TelemetryEngine {
       s.dpf_ash_mass_g != null ? s.dpf_ash_mass_g.toFixed(2) : '',
       s.fuel_rail_pressure_bar != null ? s.fuel_rail_pressure_bar.toFixed(1) : '',
       s.battery_voltage != null ? s.battery_voltage.toFixed(2) : ''
-    ].join(','));
+    ].map(sanitizeCsvCell).join(','));
 
     return [headers.join(','), ...rows].join('\n');
   }

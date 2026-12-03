@@ -17,16 +17,6 @@
       "description": "Sweeps speedometer and tachometer needles to maximum position and back upon turning ignition ON.",
       "prerequisites": "Supported instrument cluster revision with multifunction display.",
       "verified_on": []
-    },
-    {
-      "id": "seatbelt_chime_warning",
-      "category": "Warnings & Chimes",
-      "byte": 1,
-      "bit": 1,
-      "name": "Seatbelt Warning Acoustic Chime",
-      "description": "Sounds audible chime when driver seatbelt is unbuckled with vehicle in motion.",
-      "prerequisites": null,
-      "verified_on": []
     }
   ]
 }

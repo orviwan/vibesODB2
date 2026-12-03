@@ -112,3 +112,63 @@ def test_packetize_isotp():
     reassembler.process_frame(frames[0])
     res = reassembler.process_frame(frames[1])
     assert res == payload
+
+
+def test_isotp_aborts_on_sequence_mismatch_instead_of_corrupting_payload():
+    reassembler = IsoTpReassembler()
+    # Expects 14 bytes: FF (6 bytes), CF seq 1 (7 bytes), CF seq 2 (1 byte)
+    ff = bytes([0x10, 0x0E, 1, 2, 3, 4, 5, 6])
+    assert reassembler.process_frame(ff) is None
+    # Out-of-order CF with seq=2 instead of seq=1 must abort and reset reassembly
+    bad_cf = bytes([0x22, 7, 8, 9, 10, 11, 12, 13])
+    assert reassembler.process_frame(bad_cf) is None
+    assert reassembler.in_progress is False
+
+
+def test_packetize_isotp_rejects_oversized_payload():
+    with pytest.raises(ValueError):
+        packetize_isotp(bytes(4096))
+
+
+@pytest.mark.asyncio
+async def test_transport_serializes_concurrent_send_command_calls():
+    import asyncio
+    from vibesodb2.ble.transport import Transport
+
+    class SlowTransport(Transport):
+        def __init__(self):
+            self._connected = True
+            self.active = 0
+            self.max_concurrent = 0
+            self._last_cmd = b""
+
+        @property
+        def is_connected(self):
+            return self._connected
+
+        async def connect(self):
+            self._connected = True
+
+        async def disconnect(self):
+            self._connected = False
+
+        async def send(self, data: bytes):
+            self.active += 1
+            self.max_concurrent = max(self.max_concurrent, self.active)
+            self._last_cmd = data.strip()
+            await asyncio.sleep(0.02)
+
+        async def receive_until(self, delimiter: bytes = b">", timeout: float = 4.0) -> bytes:
+            await asyncio.sleep(0.02)
+            resp = b"ECHO:" + self._last_cmd + b"\r\n>"
+            self.active -= 1
+            return resp
+
+    t = SlowTransport()
+    r1, r2, r3 = await asyncio.gather(
+        t.send_command("CMD1"),
+        t.send_command("CMD2"),
+        t.send_command("CMD3"),
+    )
+    assert t.max_concurrent == 1, "Transport.send_command must serialize concurrent callers"
+    assert (r1, r2, r3) == ("ECHO:CMD1", "ECHO:CMD2", "ECHO:CMD3")

@@ -27,6 +27,9 @@ Wrote single bytes to identifiers `0x0745`, `0x08C6`, `0x091F` on the BCM and `0
 ### "True ECU mileage" checker
 Decoded identifier `0xF1A5` from the engine ECU with an invented formula and printed "MILEAGE TAMPERING SUSPECTED" when it disagreed with the dashboard. Replaced by a read of the standard SAE J1979 PID `01 A6` only, shown with neutral wording.
 
+### Seatbelt acoustic warning chime defeat (`seatbelt_chime_warning`)
+Previously listed in the MQB, PQ25, and PQ35 instrument cluster (`0x17`) coding schemas. Removed because occupant seatbelt reminders are legally mandated safety warning systems (UN ECE Regulation 16, EU General Safety Regulation, FMVSS 208, and national roadworthiness inspections). vibesODB2 does not ship toggles intended to defeat mandatory occupant safety warnings.
+
 ## Bringing one back
 
 Open an issue titled `verify: <feature>` with the vehicle, module part number, the exact request/response log from a known-good tool, and what changed on the car. Then implement it behind the audited write path with tests. See CONTRIBUTING.md.

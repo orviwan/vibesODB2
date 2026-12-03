@@ -15,6 +15,8 @@ from vibesodb2.ble.transport import NUS_SERVICE_UUID
 
 logger = logging.getLogger(__name__)
 
+# Descriptive BLE advertising name substrings used solely to detect compatible
+# ELM327 / STN OBD-II hardware adapters during Bluetooth scanning.
 KNOWN_ADAPTER_NAMES = [
     "vlinker",
     "obdlink",
@@ -22,7 +24,6 @@ KNOWN_ADAPTER_NAMES = [
     "android-vlink",
     "v-link",
     "veepeak",
-    "bimmercode",
     "carista",
     "vgate",
     "icar",

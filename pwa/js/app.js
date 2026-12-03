@@ -188,6 +188,7 @@ class VibesApp {
     this.baselineBytes = hexStringToBytes(this.baselineHex);
     this.currentBytes = new Uint8Array(this.baselineBytes);
     this.hasCapturedBaseline = false;
+    this.baselineModule = null;
     this.detectedPlatform = null;
     this.detectedModel = null;
     this.featureFilter = 'all';
@@ -368,7 +369,9 @@ class VibesApp {
 
   get isWritable() {
     const connected = !!(this.bleTransport && this.bleTransport.isConnected);
-    return connected && this.ignitionState === 'on' && this.hasCapturedBaseline && !this.isAdaptationOnlyBaseline;
+    const targetMod = (this.currentSchema?.module_address || '0x09').toLowerCase();
+    const baselineMatchesMod = !!(this.baselineModule && this.baselineModule.toLowerCase() === targetMod);
+    return connected && this.ignitionState === 'on' && this.hasCapturedBaseline && baselineMatchesMod && !this.isAdaptationOnlyBaseline;
   }
 
   get isWriteBlockedReason() {
@@ -384,8 +387,9 @@ class VibesApp {
     if (this.ignitionState === 'unknown') {
       return 'Ignition state is unknown. Wait for the adapter to detect the vehicle bus, or press Recheck Ignition.';
     }
-    if (!this.hasCapturedBaseline) {
-      return 'No live coding has been read from this vehicle yet. Tap Read Vehicle Long Coding first so changes are based on the real ECU state.';
+    const targetMod = (this.currentSchema?.module_address || '0x09').toLowerCase();
+    if (!this.hasCapturedBaseline || !this.baselineModule || this.baselineModule.toLowerCase() !== targetMod) {
+      return `No live coding has been read from module ${this.currentSchema?.module_address || '0x09'} yet. Tap Read Vehicle Long Coding first so changes are based on this module's real ECU state.`;
     }
     if (this.isAdaptationOnlyBaseline) {
       return 'This module returned an all-zero Long Coding block (0x0600 = 00...00). On facelift VAG modules (such as MY2017+ MQB BCM 0x09), settings live in UDS Adaptation channels rather than Long Coding — writes to 0x0600 are locked.';
@@ -393,27 +397,31 @@ class VibesApp {
     return 'Cannot write: vehicle bus is not responding.';
   }
 
-  // --- Exclusive Bus Lock ---
+  // --- Exclusive FIFO Bus Lock ---
   async withBusLock(fn) {
-    if (this._busLock) {
-      await this._busLock.catch(() => {});
+    const prev = this._busLock || Promise.resolve();
+    let release;
+    const next = new Promise((resolve) => { release = resolve; });
+    const chain = prev.catch(() => {}).then(() => next);
+    this._busLock = chain;
+
+    await prev.catch(() => {});
+    this.isBusBusy = true;
+    if (this.telemetryEngine && this.telemetryEngine.isRunning) {
+      await this.telemetryEngine.pause();
     }
-    const run = (async () => {
-      this.isBusBusy = true;
-      if (this.telemetryEngine && this.telemetryEngine.isRunning) await this.telemetryEngine.pause();
-      try {
-        return await fn();
-      } finally {
-        this.udsClient.stopTesterPresent();
-        this.isBusBusy = false;
-        if (this.telemetryEngine && this.telemetryEngine.isRunning) this.telemetryEngine.resume();
-      }
-    })();
-    this._busLock = run;
     try {
-      return await run;
+      return await fn();
     } finally {
-      if (this._busLock === run) this._busLock = null;
+      this.udsClient.stopTesterPresent();
+      this.isBusBusy = false;
+      if (this._busLock === chain) {
+        this._busLock = null;
+        if (this.telemetryEngine && this.telemetryEngine.isRunning) {
+          this.telemetryEngine.resume();
+        }
+      }
+      release();
     }
   }
 
@@ -929,6 +937,7 @@ class VibesApp {
     this.telemetryEngine.transport = this.bleTransport;
     this.maintenanceManager.bleTransport = this.bleTransport;
     this.hasCapturedBaseline = false;
+    this.baselineModule = null;
     this._syncSimQuickBar();
     this.updateConnectionStatus(false);
     this.showToast('Simulator disconnected. Standard Bluetooth mode active.');
@@ -1070,8 +1079,13 @@ class VibesApp {
             else if (decoded.platform.startsWith('MQB')) targetSchemaKey = 'mqb_bcm_0x09';
 
             if (targetSchemaKey && BUNDLED_SCHEMAS[targetSchemaKey]) {
+              const prevMod = this.currentSchema?.module_address;
               this.selectedSchemaKey = targetSchemaKey;
               this.currentSchema = BUNDLED_SCHEMAS[this.selectedSchemaKey];
+              if (this.currentSchema.module_address !== prevMod) {
+                this.hasCapturedBaseline = false;
+                this.baselineModule = null;
+              }
               const sel = document.getElementById('schema-select');
               if (sel) sel.value = this.selectedSchemaKey;
             }
@@ -1122,6 +1136,17 @@ class VibesApp {
     try {
       const result = await this.bleTransport.connect();
       if (result) {
+        if (typeof this.bleTransport.onDisconnect === 'function') {
+          const activeTransport = this.bleTransport;
+          activeTransport.onDisconnect(() => {
+            if (this.bleTransport !== activeTransport) return;
+            this.telemetryEngine.stop();
+            this.hasCapturedBaseline = false;
+            this.baselineModule = null;
+            this.updateConnectionStatus(false);
+            this.showToast('OBD-II adapter disconnected.', 'warning');
+          });
+        }
         this.updateConnectionStatus(true);
         this.vibrate([50, 50, 50]);
 
@@ -1582,15 +1607,21 @@ class VibesApp {
       if (autoSwitchBtn) {
         autoSwitchBtn.textContent = `Switch to ${recSchema ? recSchema.platform : this.detectedPlatform}`;
         autoSwitchBtn.onclick = () => {
+          const prevMod = this.currentSchema?.module_address;
+          const prevKey = this.selectedSchemaKey;
           this.selectedSchemaKey = recommendedSchemaKey;
           this.currentSchema = BUNDLED_SCHEMAS[this.selectedSchemaKey];
+          if (this.currentSchema.module_address !== prevMod || this.selectedSchemaKey !== prevKey) {
+            this.hasCapturedBaseline = false;
+            this.baselineModule = null;
+          }
           const sel = document.getElementById('schema-select');
           if (sel) sel.value = this.selectedSchemaKey;
           this.checkPlatformCompatibility();
           this.renderFeatureList();
           this.renderByteGrid();
           this.renderBitSwitches();
-          this.showToast(`Switched schema to ${this.currentSchema.platform}.`);
+          this.showToast(`Switched schema to ${this.currentSchema.platform}. Read live coding before writing.`);
         };
       }
     } else {
@@ -1825,6 +1856,8 @@ class VibesApp {
       this.renderTelemetry({});
       this.clearVehicleSpecsDisplay();
       this.stopIgnitionPolling();
+      this.hasCapturedBaseline = false;
+      this.baselineModule = null;
       this.ignitionState = 'disconnected';
       this.batteryVoltage = null;
       this.updateIgnitionUI();
@@ -2123,7 +2156,8 @@ class VibesApp {
     setText('metric-stft-val', data.stft_b1_pct != null ? `${data.stft_b1_pct >= 0 ? '+' : ''}${data.stft_b1_pct.toFixed(1)} %` : '-- %');
     setText('metric-ltft-val', data.ltft_b1_pct != null ? `${data.ltft_b1_pct >= 0 ? '+' : ''}${data.ltft_b1_pct.toFixed(1)} %` : '-- %');
     setText('metric-voltage-val', data.battery_voltage != null ? `${data.battery_voltage.toFixed(1)} V` : '-- V');
-    setText('metric-baro-val', data.baro_pressure_kpa != null ? `${Math.round(data.baro_pressure_kpa)} kPa` : '-- kPa');
+    const baroVal = data.baro_pressure_kpa ?? data.barometric_kpa;
+    setText('metric-baro-val', baroVal != null ? `${Math.round(baroVal)} kPa` : '-- kPa');
 
     // 7. Thermal & DPF
     const coolantValEl = document.getElementById('metric-coolant-val');
@@ -2410,28 +2444,23 @@ class VibesApp {
       await this.udsClient.enterExtendedSession();
 
       const primaryDid = (this.currentSchema.coding_did || '0600').replace(/^0x/i, '');
-      const candidateDids = [primaryDid, '0600', 'F1A0', '0100'].filter((d, i, a) => a.indexOf(d) === i);
       let liveCoding = null;
-
-      for (const cDid of candidateDids) {
-        try {
-          const resBytes = await this.udsClient.readDataById(cDid);
-          if (resBytes && resBytes.length >= 10) {
-            liveCoding = resBytes;
-            break;
-          }
-        } catch (de) {
-          console.warn(`DID 0x${cDid} read error:`, de);
+      try {
+        const resBytes = await this.udsClient.readDataById(primaryDid);
+        if (resBytes && resBytes.length >= 1) {
+          liveCoding = resBytes;
         }
+      } catch (de) {
+        console.warn(`DID 0x${primaryDid} read error:`, de);
       }
 
-      if (liveCoding && liveCoding.length >= 10) {
+      if (liveCoding && liveCoding.length >= 1) {
         this.baselineBytes = new Uint8Array(liveCoding);
         this.currentBytes = new Uint8Array(liveCoding);
         this.baselineHex = bytesToHexString(this.baselineBytes);
 
         const backup = await saveBackup({
-          vin: this.vin || 'UNKNOWN_VIN',
+          vin: this.vin || 'UNKNOWN',
           moduleAddress: targetMod,
           did: this.currentSchema.coding_did || '0x0600',
           featureName: isAutoBaseline
@@ -2442,6 +2471,7 @@ class VibesApp {
         });
 
         this.hasCapturedBaseline = true;
+        this.baselineModule = targetMod;
         this.renderBackupsList();
         this.renderByteGrid();
         this.renderBitSwitches();
@@ -2512,8 +2542,14 @@ class VibesApp {
       });
 
       schemaSelect.addEventListener('change', (e) => {
+        const prevMod = this.currentSchema?.module_address;
         this.selectedSchemaKey = e.target.value;
         this.currentSchema = BUNDLED_SCHEMAS[this.selectedSchemaKey];
+        if (this.currentSchema.module_address !== prevMod) {
+          // Never allow a baseline captured from one module (e.g. BCM 0x09) to be written to another (e.g. Cluster 0x17).
+          this.hasCapturedBaseline = false;
+          this.baselineModule = null;
+        }
         const reqLen = this.currentSchema.expected_byte_length || 30;
         if (!this.hasCapturedBaseline && this.currentBytes.length !== reqLen) {
           const newBuf = new Uint8Array(reqLen);
@@ -2754,7 +2790,7 @@ class VibesApp {
           }
         });
 
-        // Revert local change
+        // Revert written change via audited ECU write path (never silently desync local buffer from live ECU)
         if (isModified) {
           const revertBtn = info.querySelector('.btn-revert-feature');
           if (revertBtn) {
@@ -2764,11 +2800,21 @@ class VibesApp {
             } else {
               revertBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (wasOriginalEnabled) this.currentBytes[feat.byte] |= (1 << feat.bit);
-                else this.currentBytes[feat.byte] &= ~(1 << feat.bit);
-                this.renderFeatureList();
-                this.renderByteGrid();
-                this.renderBitSwitches();
+                const modBytes = new Uint8Array(this.currentBytes);
+                if (wasOriginalEnabled) modBytes[feat.byte] |= (1 << feat.bit);
+                else modBytes[feat.byte] &= ~(1 << feat.bit);
+                this.promptSafetyAudit({
+                  featureName: `Revert ${feat.name} to initial baseline`,
+                  modifiedBytes: modBytes,
+                  onSuccess: () => {
+                    this.currentBytes = modBytes;
+                    this.renderFeatureList();
+                    this.renderByteGrid();
+                    this.renderBitSwitches();
+                    this.vibrate([30]);
+                  },
+                  onCancel: () => {}
+                });
               });
             }
           }
@@ -2902,18 +2948,11 @@ class VibesApp {
     });
 
     resetBtn?.addEventListener('click', async () => {
-      const ok = await showAppDialog({
-        title: 'Reset Working Buffer?',
-        message: 'Revert all unsaved local byte changes back to the captured baseline snapshot?',
-        confirmText: 'Reset Buffer',
-        cancelText: 'Cancel'
-      });
-      if (!ok) return;
-      this.currentBytes = hexStringToBytes(this.baselineHex);
       if (rawInput) rawInput.value = bytesToHexString(this.currentBytes);
       this.renderFeatureList();
       this.renderByteGrid();
       this.renderBitSwitches();
+      this.showToast('Raw hex input reset to current ECU buffer.');
       this.vibrate([25]);
     });
 
@@ -3126,15 +3165,17 @@ class VibesApp {
       }
     }
 
-    const currentRpm = this.telemetryEngine.latestMetrics.engine_rpm || 0;
+    const telemetryRpm = this.telemetryEngine.latestMetrics.engine_rpm || 0;
+    const engineActive = telemetryRpm > 0 || this.ignitionState === 'running' || (this.isSimulated && !!this.bleTransport?.engineRunning);
     const rpmCheckIcon = document.getElementById('check-rpm-icon');
     const rpmCheckDesc = document.getElementById('check-rpm-desc');
-    if (currentRpm > 0) {
+    if (engineActive) {
+      const shownRpm = telemetryRpm > 0 ? `${Math.round(telemetryRpm)} RPM` : 'active';
       if (rpmCheckIcon) { rpmCheckIcon.textContent = 'WARN'; rpmCheckIcon.className = 'check-badge check-warn'; }
-      if (rpmCheckDesc) rpmCheckDesc.textContent = `Engine running (${Math.round(currentRpm)} RPM). Switch engine OFF (Ignition ON only) before writing.`;
+      if (rpmCheckDesc) rpmCheckDesc.textContent = `Engine running (${shownRpm}). Switch engine OFF (Ignition ON only) before writing.`;
     } else {
       if (rpmCheckIcon) { rpmCheckIcon.textContent = 'OK'; rpmCheckIcon.className = 'check-badge check-ok'; }
-      if (rpmCheckDesc) rpmCheckDesc.textContent = 'Engine Speed = 0 RPM (Ignition ON, Engine OFF). Interlock passed.';
+      if (rpmCheckDesc) rpmCheckDesc.textContent = 'Engine Speed = 0 RPM (Ignition ON, Engine OFF). Interlock will re-verify live on write.';
     }
 
     this.openModal('modal-safety-audit');
@@ -3193,7 +3234,8 @@ class VibesApp {
 
     const isConnected = !!(this.bleTransport && this.bleTransport.isConnected);
     const groups = {};
-    backups.slice().reverse().forEach(b => {
+    // getBackups() already returns snapshots sorted newest-first; preserve newest-first order.
+    backups.forEach(b => {
       const vin = b.vin || (this.vin && this.vin !== 'UNKNOWN' ? this.vin : 'Unassigned Vehicles');
       if (!groups[vin]) groups[vin] = [];
       groups[vin].push(b);
@@ -3843,7 +3885,7 @@ class VibesApp {
 
                   <div class="btn-row">
                     <button type="button" class="btn btn-xs btn-secondary btn-copy-dtc" data-summary="${this._escHtml(copySummary)}">Copy Fault Details</button>
-                    <a href="https://duckduckgo.com/?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-secondary">Search ${this._escHtml(searchCodeTerm)}</a>
+                    <a href="https://duckduckgo.com/?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-secondary" title="Opens DuckDuckGo in a new tab with this fault code only (no VIN sent)">Search ${this._escHtml(searchCodeTerm)} (Web ↗)</a>
                   </div>
 
                   <p class="muted text-xs">General reference guidance only — not a vehicle-specific repair order. Disconnect battery negative before servicing SRS airbag or high-voltage circuits.</p>
@@ -3892,14 +3934,31 @@ class VibesApp {
     const isConnected = !!(this.bleTransport && this.bleTransport.isConnected);
     try {
       if (isConnected) {
-        await this.withBusLock(() => this.udsClient.clearModuleDTCs(moduleHex));
+        const cleared = await this.withBusLock(() => this.udsClient.clearModuleDTCs(moduleHex));
+        if (!cleared) {
+          await showAppDialog({
+            title: `Clear Not Confirmed (${moduleHex})`,
+            message: `Address ${moduleHex} did not confirm clearing fault memory (rejected or no response). Confirm ignition is ON with engine OFF and re-scan.`,
+            confirmText: 'OK',
+            danger: true
+          });
+          return;
+        }
       }
       if (this.lastDtcScanResults?.modules) {
         const mod = this.lastDtcScanResults.modules.find(m => m.address.toLowerCase() === moduleHex.toLowerCase());
         if (mod) mod.dtcs = [];
+        this.lastDtcScanResults.totalDtcCount = this.lastDtcScanResults.modules.reduce((s, m) => s + (m.dtcs ? m.dtcs.length : 0), 0);
         this.renderDtcsList(this.lastDtcScanResults);
+        const remaining = [];
+        this.lastDtcScanResults.modules.forEach(m => { if (m.dtcs?.length) remaining.push(...m.dtcs); });
+        this.updateCockpitDtcAlert(remaining);
       }
-      this.showToast(`Cleared fault codes for Address ${moduleHex}.`);
+      this.showToast(
+        isConnected
+          ? `Fault codes cleared and confirmed by Address ${moduleHex}.`
+          : `Cleared offline demo preview for Address ${moduleHex} (not connected to a vehicle).`
+      );
       this.vibrate([30, 30]);
     } catch (err) {
       await showAppDialog({
@@ -3926,23 +3985,45 @@ class VibesApp {
     if (clearBtn) { clearBtn.disabled = true; clearBtn.textContent = 'Clearing...'; }
 
     try {
+      const failedModules = [];
       if (isConnected && this.lastDtcScanResults?.modules) {
         for (const mod of this.lastDtcScanResults.modules) {
           if (mod.dtcs && mod.dtcs.length > 0) {
-            await this.withBusLock(() => this.udsClient.clearModuleDTCs(mod.address));
+            const confirmed = await this.withBusLock(() => this.udsClient.clearModuleDTCs(mod.address));
+            if (confirmed) {
+              mod.dtcs = [];
+            } else {
+              failedModules.push(`${mod.address} (${mod.name})`);
+            }
           }
         }
+      } else if (this.lastDtcScanResults?.modules) {
+        this.lastDtcScanResults.modules.forEach(m => { m.dtcs = []; });
       }
 
       if (this.lastDtcScanResults?.modules) {
-        this.lastDtcScanResults.modules.forEach(m => { m.dtcs = []; });
-        this.lastDtcScanResults.totalDtcCount = 0;
+        const remaining = [];
+        this.lastDtcScanResults.modules.forEach(m => { if (m.dtcs?.length) remaining.push(...m.dtcs); });
+        this.lastDtcScanResults.totalDtcCount = remaining.length;
+        this.renderDtcsList(this.lastDtcScanResults);
+        this.updateCockpitDtcAlert(remaining);
       }
 
-      this.renderDtcsList(this.lastDtcScanResults);
-      this.updateCockpitDtcAlert([]);
-      this.showToast('All diagnostic trouble codes cleared.');
-      this.vibrate([50, 50]);
+      if (failedModules.length > 0) {
+        await showAppDialog({
+          title: 'Some Modules Did Not Confirm Clear',
+          message: `The following control unit(s) did not confirm clearing fault codes:\n\n• ${failedModules.join('\n• ')}\n\nTheir fault codes remain listed. Confirm ignition is ON (engine OFF) and re-scan.`,
+          confirmText: 'OK',
+          danger: true
+        });
+      } else {
+        this.showToast(
+          isConnected
+            ? 'All scanned modules confirmed fault code clear.'
+            : 'Cleared offline demo preview (not connected to a vehicle).'
+        );
+        this.vibrate([50, 50]);
+      }
     } catch (err) {
       await showAppDialog({
         title: 'Clear DTCs Failed',

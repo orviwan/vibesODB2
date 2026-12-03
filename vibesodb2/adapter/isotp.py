@@ -89,10 +89,12 @@ class IsoTpReassembler:
             seq_num = frame_bytes[0] & 0x0F
             if seq_num != (self.next_sequence_number & 0x0F):
                 logger.warning(
-                    "Sequence mismatch in CF: expected %d, got %d",
+                    "Sequence mismatch in CF: expected %d, got %d — aborting corrupted multi-frame.",
                     self.next_sequence_number & 0x0F,
                     seq_num,
                 )
+                self.reset()
+                return None
 
             self.next_sequence_number += 1
             self.assembled_payload.extend(frame_bytes[1:])
@@ -124,6 +126,8 @@ def packetize_isotp(payload: bytes) -> List[bytes]:
     Splits an arbitrary length UDS payload into CAN ISO-TP frames (Single Frame or FF + CFs).
     """
     length = len(payload)
+    if length > 4095:
+        raise ValueError(f"ISO-TP 12-bit payload limit exceeded: {length} bytes (max 4095).")
     if length <= 7:
         # Single frame: [0x0L, byte0, byte1, ...]
         frame = bytes([PCI_SINGLE_FRAME | length]) + payload

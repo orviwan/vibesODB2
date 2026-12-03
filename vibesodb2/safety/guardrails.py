@@ -88,10 +88,17 @@ class SafetyEngine:
     async def validate_engine_off(self, adapter: ELM327Adapter, max_rpm_threshold: int = 50) -> int:
         """
         Guardrail 2: Engine Running Interlock.
-        Queries OBD-II PID 010C (Engine RPM). If RPM > threshold, aborts.
-        Must be Ignition ON, Engine OFF.
+        Queries OBD-II PID 010C (Engine RPM). Fails CLOSED if RPM cannot be verified
+        or if RPM > threshold. Must be Ignition ON, Engine OFF.
         """
         rpm = await adapter.read_engine_rpm()
+        if rpm is None:
+            msg = (
+                "ENGINE RUNNING INTERLOCK: Unable to verify Engine RPM (PID 010C did not return a valid "
+                "410C response). Confirm ignition is ON (engine OFF) and the vehicle bus is responsive."
+            )
+            logger.critical(msg)
+            raise EngineRunningInterlockError(msg)
         if rpm > max_rpm_threshold:
             msg = (
                 f"ENGINE RUNNING INTERLOCK: Vehicle engine is active ({rpm} RPM > {max_rpm_threshold} RPM). "
@@ -106,8 +113,12 @@ class SafetyEngine:
     def validate_payload_length(self, original: bytes, modified: bytes) -> None:
         """
         Guardrail 4: Strict Payload Sizing.
-        Ensures modified payload strictly matches original baseline byte length.
+        Ensures payloads are non-empty and modified length strictly matches original baseline length.
         """
+        if len(original) == 0 or len(modified) == 0:
+            msg = "PAYLOAD LENGTH MISMATCH: Empty coding payload is not permitted."
+            logger.critical(msg)
+            raise PayloadLengthMismatchError(msg)
         if len(original) != len(modified):
             msg = (
                 f"PAYLOAD LENGTH MISMATCH: Original configuration length is {len(original)} bytes, "

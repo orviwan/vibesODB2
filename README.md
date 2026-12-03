@@ -145,4 +145,4 @@ Before changing any setting on your car, vibesODB2 automatically runs these safe
 
 **No warranty.** This software is provided "as is", without warranty of any kind, under the [MIT License](LICENSE). The authors and contributors accept no liability for damage, loss, or costs arising from its use.
 
-**Data.** The app stores snapshots, custom settings and preferences in your browser only. Nothing is sent anywhere.
+**Data.** The app stores snapshots, custom settings and preferences in your browser only and makes no background network requests after loading. The optional **"Search … (Web ↗)"** button inside a fault code card opens DuckDuckGo in a new tab using only the fault code and module name — your VIN is never sent.

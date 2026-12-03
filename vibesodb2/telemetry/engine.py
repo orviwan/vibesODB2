@@ -43,18 +43,18 @@ class TelemetryEngine:
         self.running: bool = False
         self._poll_task: Optional[asyncio.Task] = None
 
-        # Telemetry State
+        # Telemetry State (honest zero defaults until live samples arrive from the vehicle)
         self.latest_data: Dict[str, float] = {
             "speed": 0.0,
             "rpm": 0.0,
             "boost": 0.0,
             "throttle": 0.0,
-            "coolant_temp": 85.0,
-            "iat": 22.0,
-            "fuel_rail_pressure": 350.0,
+            "coolant_temp": 0.0,
+            "iat": 0.0,
+            "fuel_rail_pressure": 0.0,
             "runtime": 0.0,
-            "dpf_soot": 14.2,
-            "egt_turbo": 260.0,
+            "dpf_soot": 0.0,
+            "egt_turbo": 0.0,
             "gear": 0.0,
             "sampling_hz": 0.0,
             "latency_ms": 0.0,
@@ -181,21 +181,30 @@ class TelemetryEngine:
                         self.total_samples += 1
                         hz_window_count += 1
 
-                # --- 3. Query OEM VAG UDS Tier (DPF, EGT, Gear) ---
+                # --- 3. Query OEM VAG UDS Tier (DPF, EGT, Gear) on physical Engine ECU 7E0 ---
                 if self.enable_uds and (now - last_uds_time >= self.uds_interval_seconds):
                     last_uds_time = now
-                    for metric in self.uds_metrics:
-                        if not self.running:
-                            break
+                    try:
+                        await self.adapter.send_at_expect_ok("ATSH 7E0")
+                        await self.adapter.send_at_expect_ok("ATCRA 7E8")
+                        for metric in self.uds_metrics:
+                            if not self.running:
+                                break
+                            try:
+                                resp = await self.adapter.transport.send_command(metric.command, timeout=1.0)
+                                val = metric.decode(resp)
+                                if val is not None:
+                                    self.latest_data[metric.id] = val
+                            except Exception as e:
+                                logger.debug("UDS query error (%s): %s", metric.command, e)
+                            self.total_samples += 1
+                            hz_window_count += 1
+                    finally:
                         try:
-                            resp = await self.adapter.transport.send_command(metric.command, timeout=1.0)
-                            val = metric.decode(resp)
-                            if val is not None:
-                                self.latest_data[metric.id] = val
-                        except Exception as e:
-                            logger.debug("UDS query error (%s): %s", metric.command, e)
-                        self.total_samples += 1
-                        hz_window_count += 1
+                            await self.adapter.send_at_expect_ok("ATSH 7DF")
+                            await self.adapter.send_at_expect_ok("ATCRA")
+                        except Exception:
+                            pass
 
                 # Calculate sampling frequency (Hz)
                 time_in_window = time.time() - hz_window_start

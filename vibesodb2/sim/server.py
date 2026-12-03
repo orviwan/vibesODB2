@@ -57,6 +57,9 @@ class VehicleSimulationServer:
                     break
 
                 buffer.extend(data)
+                if len(buffer) > 4096:
+                    logger.warning("Simulator client %s exceeded 4096-byte line buffer; disconnecting.", peer)
+                    break
                 while b"\r" in buffer or b"\n" in buffer:
                     # Find first delimiter
                     idx_r = buffer.find(b"\r")

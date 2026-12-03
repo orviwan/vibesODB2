@@ -217,3 +217,104 @@ def test_cli_dtc_lookup_offline():
     assert cmd_dtc_lookup(SimpleNamespace(query="904A15", status="0xAF", limit=10)) == 0
     assert cmd_dtc_lookup(SimpleNamespace(query="underboost", limit=10)) == 0
 
+
+def test_all_python_sim_profiles_use_synthetic_000001_vins():
+    for pid, prof in PROFILES.items():
+        assert prof.vin.endswith("000001"), f"Profile {pid} VIN {prof.vin} must end in 000001"
+
+
+@pytest.mark.asyncio
+async def test_cli_backups_restore_refuses_mismatched_vin(tmp_path, monkeypatch):
+    storage = StorageManager(db_path=tmp_path / "restore_vin.db")
+    backup_id = storage.save_backup(
+        vin="WVWZZZAUZEW000001",  # Golf Mk7 VIN
+        module_address="0x09",
+        did="0x0600",
+        raw_hex_data="B028403C0824240031140000282B0C400000410F60060000200000000000",
+    )
+    monkeypatch.setattr("vibesodb2.cli.StorageManager", lambda *a, **kw: storage)
+
+    # Attempt to restore Golf backup onto Transporter T5.1 (different VIN)
+    args = SimpleNamespace(
+        restore=backup_id,
+        yes=True,
+        mac=None,
+        mock=True,
+        profile="transporter_t51",
+        rpm=0,
+        platform="PQ25",
+        skip_safety=False,
+    )
+    res = await cmd_backups(args)
+    assert res == 1, "Restoring a backup from another VIN must be refused"
+
+
+@pytest.mark.asyncio
+async def test_cli_dtc_clear_returns_nonzero_when_ecu_does_not_confirm(monkeypatch):
+    from vibesodb2.ble.mock_transport import MockTransport
+
+    for bad_reply in ("NO DATA", "7F1422"):
+        def _failing_transport(mac, mock, rpm=0, profile="transporter_t51", _reply=bad_reply):
+            t = MockTransport(engine_rpm=rpm, profile_id=profile)
+            orig = t.adapter.process_command
+
+            def _reject_clear(cmd):
+                if cmd.strip().upper().startswith("14"):
+                    return _reply
+                return orig(cmd)
+
+            t.adapter.process_command = _reject_clear
+            return t
+
+        monkeypatch.setattr("vibesodb2.cli.get_transport", _failing_transport)
+        args = SimpleNamespace(
+            module="0x09",
+            clear=True,
+            mac=None,
+            mock=True,
+            profile="transporter_t51",
+            rpm=0,
+            platform="PQ25",
+            skip_safety=False,
+        )
+        res = await cmd_dtc(args)
+        assert res == 1, f"Failed DTC clear ({bad_reply}) must return non-zero exit code"
+
+
+def test_discovery_excludes_third_party_app_trademark_bimmercode():
+    from vibesodb2.ble.discovery import KNOWN_ADAPTER_NAMES
+
+    assert "bimmercode" not in [n.lower() for n in KNOWN_ADAPTER_NAMES]
+
+
+@pytest.mark.asyncio
+async def test_cli_live_mock_configures_drive_cycle_without_attribute_error(monkeypatch):
+    from vibesodb2.cli import cmd_live
+    from vibesodb2.ble.mock_transport import MockTransport
+
+    captured = {}
+
+    def _make_transport(mac, mock, rpm=0, profile="transporter_t51"):
+        t = MockTransport(engine_rpm=rpm, profile_id=profile)
+        captured["transport"] = t
+
+        async def _stop_on_connect():
+            raise KeyboardInterrupt()
+
+        t.connect = _stop_on_connect
+        return t
+
+    monkeypatch.setattr("vibesodb2.cli.get_transport", _make_transport)
+    args = SimpleNamespace(
+        mac=None,
+        mock=True,
+        rpm=0,
+        profile="transporter_t51",
+        rate=10.0,
+        drive_mode="highway",
+    )
+    res = await cmd_live(args)
+    assert res == 0
+    assert captured["transport"].vehicle.simulate_drive_cycle is True
+    assert captured["transport"].vehicle.drive_cycle.mode == "highway"
+

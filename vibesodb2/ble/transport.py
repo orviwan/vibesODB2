@@ -59,21 +59,30 @@ class Transport(abc.ABC):
         """Read bytes until the prompt/delimiter character is received or timeout."""
         pass
 
+    def _get_cmd_lock(self) -> asyncio.Lock:
+        lock = getattr(self, "_cmd_lock", None)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._cmd_lock = lock
+        return lock
+
     async def send_command(self, cmd: str, timeout: float = 4.0) -> str:
         """
         Send an AT/ST or UDS command line ending with '\\r' and wait for prompt '>'.
-        Returns stripped text response.
+        Serialized per transport instance so background tasks (e.g. TesterPresent)
+        never interleave on the wire with active diagnostic requests.
         """
-        clean_cmd = cmd.strip()
-        payload = (clean_cmd + "\r").encode("ascii")
-        logger.debug("TX -> %s", clean_cmd)
-        await self.send(payload)
-        raw_response = await self.receive_until(delimiter=b">", timeout=timeout)
-        text_response = raw_response.decode("ascii", errors="replace").strip()
-        if text_response.endswith(">"):
-            text_response = text_response[:-1].strip()
-        logger.debug("RX <- %s", text_response)
-        return text_response
+        async with self._get_cmd_lock():
+            clean_cmd = cmd.strip()
+            payload = (clean_cmd + "\r").encode("ascii")
+            logger.debug("TX -> %s", clean_cmd)
+            await self.send(payload)
+            raw_response = await self.receive_until(delimiter=b">", timeout=timeout)
+            text_response = raw_response.decode("ascii", errors="replace").strip()
+            if text_response.endswith(">"):
+                text_response = text_response[:-1].strip()
+            logger.debug("RX <- %s", text_response)
+            return text_response
 
 
 class BleNordicUartTransport(Transport):
@@ -219,7 +228,8 @@ class BleNordicUartTransport(Transport):
         Gathers chunks from the RX queue until the delimiter (usually '>') is found
         or the timeout expires.
         """
-        end_time = asyncio.get_event_loop().time() + timeout
+        loop = asyncio.get_running_loop()
+        end_time = loop.time() + timeout
         while True:
             # Check if delimiter is already in accumulated buffer
             delim_pos = self._rx_buffer.find(delimiter)
@@ -228,7 +238,7 @@ class BleNordicUartTransport(Transport):
                 del self._rx_buffer[: delim_pos + len(delimiter)]
                 return result
 
-            remaining = end_time - asyncio.get_event_loop().time()
+            remaining = end_time - loop.time()
             if remaining <= 0:
                 # Return whatever was received up to now on timeout
                 res = bytes(self._rx_buffer)

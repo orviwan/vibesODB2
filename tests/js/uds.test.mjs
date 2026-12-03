@@ -173,3 +173,25 @@ test('readModuleDTCs on Engine (0x01) surfaces Mode 0A Permanent DTCs and full 8
   assert.equal(p0420.protocol, 'OBD-II Mode 0A');
 });
 
+test('readDataById rejects replies whose positive SID/DID header does not match the requested DID', async () => {
+  const t = new FakeTransport({
+    '22 06 00': '62 F1 90 57 56 31'
+  });
+  const uds = new UdsClient(t);
+  await assert.rejects(uds.readDataById('0600'), /DID mismatch|unexpected/i);
+});
+
+test('readObdOdometerKm parses unspaced ATS0 replies and unsigned 32-bit values without signed overflow', async () => {
+  // 128000.0 km -> raw 1280000 = 0x00138800 (unspaced)
+  const t1 = new FakeTransport({ '01A6': '41A600138800' });
+  const uds1 = new UdsClient(t1);
+  assert.equal(await uds1.readObdOdometerKm(), 128000);
+
+  // High bit set: 0x80000000 = 2147483648 -> 214748364.8 km (rounded 214748365, never negative!)
+  const t2 = new FakeTransport({ '01A6': '41 A6 80 00 00 00' });
+  const uds2 = new UdsClient(t2);
+  const km = await uds2.readObdOdometerKm();
+  assert.ok(km > 0, `expected positive unsigned odometer, got ${km}`);
+  assert.equal(km, 214748365);
+});
+

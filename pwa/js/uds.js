@@ -167,19 +167,20 @@ export class UdsClient {
   }
 
   async readDataById(didHex, timeoutMs = 3500) {
-    const didNum = parseInt(didHex, 16);
+    const cleanDid = String(didHex || '').replace(/^0x/i, '').padStart(4, '0').toUpperCase();
+    const didNum = parseInt(cleanDid, 16);
     const high = (didNum >> 8) & 0xFF;
     const low = didNum & 0xFF;
     const res = await this.sendUdsRequest(new Uint8Array([0x22, high, low]), timeoutMs);
 
-    // Positive response format: 0x62 <DID High> <DID Low> <Data...>
+    // Positive response format MUST match: 0x62 <DID High> <DID Low> <Data...>
     if (res.length >= 3 && res[0] === 0x62 && res[1] === high && res[2] === low) {
       return res.slice(3);
     }
-    if (res.length >= 1 && res[0] === 0x62) {
-      return res.slice(1);
-    }
-    return res;
+    const gotHex = Array.from(res.slice(0, 6))
+      .map(b => b.toString(16).padStart(2, '0').toUpperCase())
+      .join(' ');
+    throw new Error(`UDS DID mismatch for 0x${cleanDid}: expected 62 ${cleanDid.slice(0, 2)} ${cleanDid.slice(2, 4)}, got "${gotHex || 'NO DATA'}".`);
   }
 
   async writeDataById(didHex, dataBytes) {
@@ -600,12 +601,19 @@ export class UdsClient {
     await this.transport.setHeader('7DF');
     if (this.transport.setFilter) await this.transport.setFilter(null);
     const resp = await this.transport.sendCommand('01A6', 1500);
-    const parts = (resp || '').replace(/>/g, ' ').toUpperCase().split(/\s+/).filter(Boolean);
+    const parts = (resp || '').replace(/>/g, ' ').toUpperCase().split(/\s+/).filter(Boolean).flatMap((tok) => {
+      if (tok.length > 2 && tok.length % 2 === 0 && /^[0-9A-F]+$/.test(tok)) {
+        return tok.match(/.{2}/g);
+      }
+      return [tok];
+    });
     for (let i = 0; i < parts.length; i++) {
       if (parts[i] === '41' && parts[i + 1] === 'A6' && i + 5 < parts.length) {
         const [a, b, c, d] = [2, 3, 4, 5].map(k => parseInt(parts[i + k], 16));
         if ([a, b, c, d].some(Number.isNaN)) return null;
-        const km = Math.round(((a << 24) | (b << 16) | (c << 8) | d) / 10.0);
+        // Unsigned 32-bit calculation (avoid JS signed bitwise `<< 24` overflow)
+        const raw = (a * 16777216) + (b * 65536) + (c * 256) + d;
+        const km = Math.round(raw / 10.0);
         return km > 0 ? km : null;
       }
     }

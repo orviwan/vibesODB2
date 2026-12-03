@@ -30,3 +30,14 @@ test('the discard flag does not eat a response when the next command also times 
   notify(t, '12.4V\r>');
   assert.equal(await next, '12.4V');
 });
+
+test('disconnecting immediately rejects in-flight and queued commands instead of hanging until timeout', async () => {
+  const t = makeTransport();
+  const inflight = t.sendCommand('01 0C', 5000);
+  const queued = t.sendCommand('01 0D', 5000);
+  t._onDisconnected();
+  await assert.rejects(inflight, /disconnected/i);
+  await assert.rejects(queued, /disconnected/i);
+  assert.equal(t.currentTx, null);
+  assert.equal(t.pendingQueue.length, 0);
+});

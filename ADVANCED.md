@@ -218,13 +218,13 @@ Because Bluetooth OBD-II operates on sequential request-response polling, vibesO
 | :--- | :--- | :--- | :--- |
 | **FAST LOOP** | **20–50 Hz** (20–50 ms) | Vehicle Speed (`0D`), Engine RPM (`0C`), Manifold Absolute Pressure / Boost (`0B`), Throttle / Accelerator (`11` / `49`), Calculated Load (`04`) | Standard OBD-II (Mode 01) |
 | **SLOW LOOP** | **1–2 Hz** (1000–2000 ms) | Coolant Temp (`05`), STFT Bank 1 (`06`), LTFT Bank 1 (`07`), Timing Advance (`0E`), Intake Air Temp (`0F`), MAF (`10`), Fuel Rail Pressure (`23`), Barometric Pressure (`33`), Control Module Voltage (`42` / `ATRV`), Ambient Air Temp (`46`), Oil Temp (`5C`), EGT (`78`) | Standard OBD-II (Mode 01) |
-| **OEM VAG UDS** | **2–5 Hz** (200–500 ms) | DPF Soot Mass Calculated / Measured / Oil Ash, Turbo EGT (`DID 0x1155`), DSG Engaged Gear (`DID 0x1156`) | VAG UDS (Service 0x22) |
+| **OEM VAG UDS** | **2–5 Hz** (200–500 ms) | DPF Soot Calculated / Measured / Oil Ash (PWA fallback via physical Engine `7E0`: `DID 0x115E` / `0x115F` / `0x114E`; CLI/sim: `DID 0x1154`), Turbo EGT (`DID 0x1155`), DSG Engaged Gear (`DID 0x1156`) | VAG UDS (Service 0x22, physical `7E0` -> `7E8`) |
 
 ---
 
 ## Community Schema Specification
 
-Vehicle feature coordinates are decoupled into modular JSON schema files (synced between `pwa/js/schemas.js` and `vibesodb2/schema/definitions/`). Every feature carries a `verified_on` list of vehicles on which the coordinate was confirmed; an empty list is shown as **Unverified** in the UI. Descriptive text must be original (see `CONTRIBUTING.md`). Features in the `Daytime Running Lights` and `Exterior Lighting` categories automatically carry a road-legal warning:
+Vehicle feature coordinates are decoupled into modular JSON schema files (synced between `pwa/js/schemas.js` and `vibesodb2/schema/definitions/`). Every feature carries a `verified_on` list of vehicles on which the coordinate was confirmed; an empty list is shown as **Unverified** in the UI. Descriptive text must be original (see `CONTRIBUTING.md`). Features in the `Daytime Running Lights`, `Exterior Lighting`, `Warnings & Chimes`, and `Security & Alarm` categories automatically carry a road-legal warning (and mandatory occupant-restraint defeat switches such as seatbelt chimes are excluded — see `docs/REMOVED_FEATURES.md`):
 
 ```json
 {

@@ -228,3 +228,36 @@ async def test_all_zero_baseline_is_refused_before_any_write():
             assert _sent_writes(transport) == [], "must never send 2E when baseline is all zeros"
         await transport.disconnect()
 
+
+@pytest.mark.asyncio
+async def test_engine_interlock_fails_closed_when_rpm_unavailable():
+    """If PID 010C returns NO DATA, STOPPED, or unparseable output, validate_engine_off MUST
+    fail closed (raise EngineRunningInterlockError) rather than assuming RPM == 0."""
+    safety = SafetyEngine()
+
+    for bad_reply in ("NO DATA", "STOPPED", "UNABLE TO CONNECT", "7F0112", ""):
+        transport = MockTransport(engine_rpm=0)
+        await transport.connect()
+        orig_process = transport.adapter.process_command
+
+        def _fake_process(cmd, _orig=orig_process, _reply=bad_reply):
+            if cmd.strip().upper().replace(" ", "") == "010C":
+                return _reply
+            return _orig(cmd)
+
+        transport.adapter.process_command = _fake_process
+        adapter = ELM327Adapter(transport)
+        await adapter.initialize()
+
+        assert await adapter.read_engine_rpm() is None
+        with pytest.raises(EngineRunningInterlockError):
+            await safety.validate_engine_off(adapter)
+
+        await transport.disconnect()
+
+
+def test_empty_payload_is_rejected_by_payload_length_check():
+    safety = SafetyEngine()
+    with pytest.raises(PayloadLengthMismatchError):
+        safety.validate_payload_length(b"", b"")
+

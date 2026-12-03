@@ -270,7 +270,10 @@ class SimulatedELM327:
                 payload_hex = upper[6:]
                 mod = self.vehicle.get_module(self.current_module_addr)
                 if mod:
-                    new_bytes = bytes.fromhex(payload_hex)
+                    try:
+                        new_bytes = bytes.fromhex(payload_hex)
+                    except ValueError:
+                        return "7F2E13"  # IncorrectMessageLengthOrInvalidFormat
                     if len(new_bytes) != len(mod.coding):
                         return "7F2E13"  # IncorrectMessageLengthOrInvalidFormat
                     mod.coding = bytearray(new_bytes)
