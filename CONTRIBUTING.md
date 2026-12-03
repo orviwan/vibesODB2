@@ -27,6 +27,7 @@ The simulator must behave like a real bus. Do not make the simulator forgiving t
 ## 3. Content rules (schemas, fault-code text, docs)
 
 - **Original text only.** Feature descriptions, prerequisites, fault-code meanings, causes and fixes must be written in your own words for this project. Do not paste from diagnostic tool label files, vendor databases, wikis, manuals or forum posts. Byte/bit coordinates and code numbers are facts and are fine.
+- **Adding fault codes.** Add new original-prose fault code entries in `scripts/dtc_cleanroom/` and regenerate `pwa/data/dtcs.json` with `python3 scripts/build_dtc_db.py` rather than hand-editing the generated JSON. The builder validates key format and rejects third-party vendor terms.
 - **Mark verification.** Every feature has a `verified_on` list. Add `"<Make Model Year> (<module part number>)"` only for a coordinate you personally confirmed changes what the description says. Leave it empty otherwise. The UI shows unverified features as such.
 - **Regulated behaviour.** Features in the `Daytime Running Lights` and `Exterior Lighting` categories carry a road-legal warning automatically. If you add a category that changes regulated behaviour, extend `isRegulatedFeature` in `pwa/js/schemas.js` and add a test.
 - **No trademarks as product names.** Refer to other companies' products only descriptively ("compatible with ELM327-style adapters"), never as the name of something in this project. See the trademark notes in the README.

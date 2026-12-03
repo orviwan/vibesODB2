@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
 Automated Screenshot Capture Engine for vibesODB2 via Chrome DevTools Protocol (CDP).
-Captures high-resolution, pixel-perfect mobile (430x932 @ 2x) and desktop (1280x820 @ 2x)
+Captures high-resolution, pixel-perfect mobile (430x932 @ 2x) and desktop (1280x1040 @ 2x)
 screenshots of the overhauled PWA:
-- Live Dashboard (Dark Carbon + Daylight Garage + Desktop)
+- Desktop Live Dashboard Hero (full cluster + dynamics + thermal/DPF + fuel + live multi-channel scope)
+- Mobile Live Dashboard (Dark Carbon & Daylight Garage Light Theme)
 - Fault Code Auto-Scan (with expanded clean-room knowledge drawer & 8-bit status pills)
-- Offline Clean-Room Code Library & Raw 3-Byte UDS / KWP Byte Decoder
+- Offline Clean-Room Raw 3-Byte UDS / KWP Byte Decoder
+- Offline Clean-Room 1,646+ Code Reference Catalog (with family counts & expanded entry)
 - Schema-Driven Feature Coding
 - Interactive Byte Matrix (with mapped-byte dots & schema bit annotations)
 - Readiness & Standard SAE J1979 Service (I/M Readiness populated)
@@ -138,7 +140,6 @@ async def capture_cdp_screens(port: int = 8139):
             msg_id += 1
             await asyncio.sleep(2.4)
 
-            # Wait for simulator handshake to complete
             for _ in range(20):
                 res = await eval_js("!!(window.app && window.app.bleTransport?.isConnected && !window.app.isBusBusy)")
                 if res.get("result", {}).get("result", {}).get("value"):
@@ -155,20 +156,20 @@ async def capture_cdp_screens(port: int = 8139):
                     app.switchTab('tab-cockpit', false);
                     localStorage.setItem('vibesodb2_reg_WV1ZZZ7EZEH012345', 'T51 VAG');
                     app.updateVehicleRegUI();
-                    // Seed realistic multi-channel scope waveform history, finishing on strong cruising readout
                     app.graphHistory = [];
-                    for (let i = 0; i < 64; i++) {
-                        const t = i / 63;
-                        const isLast = i === 63;
-                        const rpm = isLast ? 2850 : (1450 + Math.sin(t * 3.8) * 650 + t * 1250);
-                        const spd = isLast ? 78 : (42 + Math.sin(t * 2.4) * 14 + t * 32);
+                    for (let i = 0; i < 120; i++) {
+                        const t = i / 119;
+                        const isLast = i === 119;
+                        const wave = Math.sin(t * 7.2) * 0.5 + Math.sin(t * 2.9) * 0.5;
+                        const rpm = isLast ? 2850 : Math.max(900, 2150 + wave * 1150 + t * 480);
+                        const spd = isLast ? 78 : Math.max(24, 54 + Math.sin(t * 3.1) * 18 + t * 22);
                         app.renderTelemetry({
                             vehicle_speed_kmh: spd,
                             engine_rpm: rpm,
                             engaged_gear: rpm > 2400 ? '4' : '3',
-                            boost_pressure_bar: isLast ? 1.18 : (0.45 + Math.max(0, Math.sin(t * 3.8)) * 0.85),
-                            throttle_position_pct: isLast ? 48 : (26 + Math.max(0, Math.sin(t * 3.8)) * 34),
-                            engine_load_pct: isLast ? 62 : (44 + Math.sin(t * 3.8) * 18),
+                            boost_pressure_bar: isLast ? 1.18 : Math.max(0.15, 0.72 + wave * 0.58),
+                            throttle_position_pct: isLast ? 48 : Math.max(10, 38 + wave * 30),
+                            engine_load_pct: isLast ? 62 : Math.max(22, 52 + wave * 24),
                             timing_advance_deg: 14.5,
                             stft_b1_pct: 1.6,
                             ltft_b1_pct: -0.8,
@@ -177,7 +178,7 @@ async def capture_cdp_screens(port: int = 8139):
                             coolant_temp_c: 90.0,
                             oil_temp_c: 96.0,
                             intake_air_temp_c: 24.0,
-                            exhaust_gas_temp_c: 440.0,
+                            exhaust_gas_temp_c: isLast ? 440.0 : (370 + Math.max(0, wave) * 110),
                             dpf_soot_load_g: 12.8,
                             dpf_soot_measured_g: 11.4,
                             dpf_ash_mass_g: 34.2,
@@ -200,7 +201,7 @@ async def capture_cdp_screens(port: int = 8139):
             await snap("pwa_mobile_cockpit.png")
 
             # -------------------------------------------------------------
-            # B. Fault Codes Auto-Scan (with expanded clean-room drawer)
+            # B. Fault Codes Auto-Scan (showing stats + faulted BCM + expanded clean-room drawer)
             # -------------------------------------------------------------
             await eval_js("""
                 (async () => {
@@ -210,14 +211,21 @@ async def capture_cdp_screens(port: int = 8139):
                     await app.runDtcAutoScan(false);
                     const firstSummary = document.querySelector('.dtc-drawer-toggle');
                     if (firstSummary) firstSummary.click();
-                    window.scrollTo(0, 0);
+                    const toast = document.getElementById('toast-banner');
+                    if (toast) toast.style.display = 'none';
+                    // Scroll so stats chips, faulted BCM module, B104A-15 card, and expanded guidance drawer are framed together
+                    const stats = document.getElementById('dtc-stats-banner');
+                    if (stats) {
+                        const y = stats.getBoundingClientRect().top + window.scrollY - 68;
+                        window.scrollTo(0, Math.max(0, y));
+                    }
                 })()
             """, await_promise=True)
             await asyncio.sleep(0.5)
             await snap("pwa_mobile_dtcs.png")
 
             # -------------------------------------------------------------
-            # C. Clean-Room Code Library & Raw 3-Byte UDS Decoder
+            # C. Clean-Room Raw 3-Byte UDS / KWP Byte Decoder
             # -------------------------------------------------------------
             await eval_js("""
                 (async () => {
@@ -230,8 +238,41 @@ async def capture_cdp_screens(port: int = 8139):
                     window.scrollTo(0, 0);
                 })()
             """, await_promise=True)
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.4)
             await snap("pwa_mobile_explorer.png")
+
+            # -------------------------------------------------------------
+            # C2. Clean-Room 1,646+ Code Reference Catalog (with family filters & expanded P0299)
+            # -------------------------------------------------------------
+            await eval_js("""
+                (() => {
+                    const inp = document.getElementById('explorer-search-input');
+                    if (inp) {
+                        inp.value = 'turbo';
+                        inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    const firstCode = document.querySelector('#explorer-results-list details.code-ref-item');
+                    if (firstCode) firstCode.open = true;
+                    const catalogCard = document.getElementById('explorer-search-input')?.closest('article.card');
+                    if (catalogCard) {
+                        const y = catalogCard.getBoundingClientRect().top + window.scrollY - 66;
+                        window.scrollTo(0, Math.max(0, y));
+                    }
+                })()
+            """)
+            await asyncio.sleep(0.4)
+            await snap("pwa_mobile_catalog.png")
+
+            # Clear search filter back to full catalog
+            await eval_js("""
+                (() => {
+                    const inp = document.getElementById('explorer-search-input');
+                    if (inp) {
+                        inp.value = '';
+                        inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                })()
+            """)
 
             # -------------------------------------------------------------
             # D. Schema-Driven Feature Coding
@@ -325,13 +366,16 @@ async def capture_cdp_screens(port: int = 8139):
             await asyncio.sleep(0.4)
             await snap("pwa_mobile_safety_modal.png")
 
-            # Close modal and capture Daylight Garage Light Theme preview
+            # -------------------------------------------------------------
+            # I. Daylight Garage Light Theme Mobile Dashboard
+            # -------------------------------------------------------------
             await eval_js("""
                 (() => {
                     const app = window.__VIBES_APP__;
                     app.closeModal('modal-safety-audit', true);
                     app.applyTheme('light', false);
                     app.switchTab('tab-cockpit', false);
+                    document.getElementById('cockpit-dtc-alert').style.display = 'none';
                     window.scrollTo(0, 0);
                 })()
             """)
@@ -339,11 +383,11 @@ async def capture_cdp_screens(port: int = 8139):
             await snap("pwa_mobile_cockpit_light.png")
 
             # -------------------------------------------------------------
-            # I. Desktop Cockpit (1280 x 820 @ 2x, Dark Carbon)
+            # J. Desktop Cockpit Hero (1280 x 1120 @ 2x — full cluster + full live multi-channel scope!)
             # -------------------------------------------------------------
             await send_cdp(ws, msg_id, "Emulation.setDeviceMetricsOverride", {
                 "width": 1280,
-                "height": 820,
+                "height": 1120,
                 "deviceScaleFactor": 2,
                 "mobile": False,
             })
@@ -354,6 +398,7 @@ async def capture_cdp_screens(port: int = 8139):
                     app.applyTheme('dark', false);
                     app.switchTab('tab-cockpit', false);
                     document.getElementById('sim-quick-bar').style.display = 'flex';
+                    document.getElementById('cockpit-dtc-alert').style.display = 'flex';
                     app.drawTelemetryChart(null);
                     window.scrollTo(0, 0);
                 })()
